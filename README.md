@@ -7,45 +7,40 @@ Diyarbakır gibi bir şehirde belediye/akıllı şehir projelerine örnek teşki
 
 ## 🧠 Yaklaşım
 1. **Tespit:** YOLOv8 (nano/small) ile araç tespiti (araba, kamyon, otobüs, motosiklet sınıfları)
-2. **Takip:** ByteTrack / DeepSORT ile araçların kare kare takibi (aynı aracı tekrar saymamak için)
+2. **Takip:** Merkez-nokta (centroid) tabanlı hafif takipçi ile araçların kare kare takibi (aynı aracı tekrar saymamak için)
 3. **Sayım:** Tanımlı bir sanal çizgiyi geçen araçların sayılması
-4. **Hız tahmini:** Piksel/zaman oranı + kamera kalibrasyonu ile yaklaşık hız hesaplama
-5. **Yoğunluk haritası:** Zaman bazlı ısı haritası (hangi saatte hangi şerit daha yoğun)
+4. **Hız tahmini:** Piksel/zaman oranı ve `--meters-per-pixel` kalibrasyonu ile yaklaşık hız
+5. **Kayıt ve dashboard:** Geçişler SQLite'a yazılır, Streamlit + Plotly ile görselleştirilir
 
 ## 🛠 Teknoloji Yığını
 | Katman | Araç |
 |---|---|
 | Nesne tespiti | Ultralytics YOLOv8 |
-| Takip | ByteTrack |
+| Takip | Centroid tracker (kendi yazımı) |
 | Görüntü işleme | OpenCV |
 | Dashboard | Streamlit + Plotly |
 | Depolama | SQLite (sayım kayıtları) |
 
 ## 📁 Proje Yapısı
 ```
-trafficvision/
-├── videos/                     # test videoları
-├── src/
-│   ├── detector.py              # YOLOv8 wrapper
-│   ├── tracker.py                # ByteTrack entegrasyonu
-│   ├── speed_estimator.py
-│   ├── counter.py                 # sanal çizgi geçiş sayacı
-│   └── main.py
-├── dashboard/
-│   └── app.py                     # Streamlit canlı dashboard
-├── requirements.txt
-└── README.md
+├── detector.py          # YOLOv8 araç tespiti
+├── tracker.py           # centroid tabanlı takip
+├── speed_estimator.py   # yaklaşık hız hesabı
+├── counter.py           # sanal çizgi geçiş sayacı
+├── main.py              # video analizi + SQLite kaydı
+├── app.py               # Streamlit dashboard
+└── requirements.txt
 ```
 
 ## 🚀 Kurulum
 ```bash
-git clone https://github.com/<kullanici-adi>/trafficvision.git
-cd trafficvision
 pip install -r requirements.txt
 
-python src/main.py --source videos/kavsak_ornek.mp4 --line-position 0.6
+# Video analizi (--show ile ekranda gösterir)
+python main.py --source videos/kavsak_ornek.mp4 --line-position 0.6 --show
 
-streamlit run dashboard/app.py
+# Dashboard
+streamlit run app.py
 ```
 
 ## 📊 Hedef Metrikler
@@ -53,6 +48,7 @@ streamlit run dashboard/app.py
 - Gerçek zamanlı işleme: ≥ 15 FPS (GPU'suz orta seviye donanımda)
 
 ## 🗺 Yol Haritası
+- [ ] ByteTrack ile takip doğruluğunu karşılaştırmak
 - [ ] Trafik ışığı ihlali tespiti
 - [ ] Yaya geçidi güvenlik analizi
 - [ ] Çoklu kamera senkronizasyonu
