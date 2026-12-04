@@ -30,7 +30,7 @@ def load_data() -> pd.DataFrame:
 df = load_data()
 
 if df.empty:
-    st.info("Henüz veri yok. Önce `python src/main.py --source <video>` ile analiz çalıştırın.")
+    st.info("Henüz veri yok. Önce `python main.py --source <video>` ile analiz çalıştırın.")
 else:
     col1, col2, col3 = st.columns(3)
     col1.metric("Toplam Araç", len(df))

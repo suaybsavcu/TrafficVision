@@ -1,7 +1,7 @@
 """TrafficVision - Ana çalıştırma betiği.
 
 Kullanım:
-    python src/main.py --source videos/kavsak_ornek.mp4 --line-position 0.6
+    python main.py --source videos/kavsak_ornek.mp4 --line-position 0.6
 """
 import argparse
 import sqlite3
