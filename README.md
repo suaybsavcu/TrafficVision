@@ -29,6 +29,7 @@ Diyarbakır gibi bir şehirde belediye/akıllı şehir projelerine örnek teşki
 ├── counter.py           # sanal çizgi geçiş sayacı
 ├── main.py              # video analizi + SQLite kaydı
 ├── app.py               # Streamlit dashboard
+├── tests/test_core.py   # tracker, sayaç ve hız tahmini birim testleri
 └── requirements.txt
 ```
 
@@ -41,7 +42,12 @@ python main.py --source videos/kavsak_ornek.mp4 --line-position 0.6 --show
 
 # Dashboard
 streamlit run app.py
+
+# Birim testleri (YOLO/kamera gerektirmez)
+python -m pytest -q tests
 ```
+
+> Hız tahmini, video dosyalarında kare zamanını (`kare_no / FPS`) kullanır; böylece işleme hızı gerçek zamandan yavaş olsa bile km/s değeri doğru ölçeklenir. Canlı kamerada duvar saati kullanılır.
 
 ## 📊 Hedef Metrikler
 - Araç sayım doğruluğu: ≥ %90 (manuel sayımla karşılaştırma)

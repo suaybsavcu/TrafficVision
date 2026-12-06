@@ -1,0 +1,77 @@
+"""TrafficVision çekirdek modülleri için birim testleri (YOLO/OpenCV gerektirmez)."""
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from counter import LineCounter  # noqa: E402
+from speed_estimator import SpeedEstimator  # noqa: E402
+from tracker import CentroidTracker  # noqa: E402
+
+
+def _det(cx, cy, size=20, cls="car"):
+    h = size / 2
+    return {"bbox": (cx - h, cy - h, cx + h, cy + h), "class": cls}
+
+
+def test_speed_uses_given_timestamps():
+    # 10 px/kare, 0.1 m/px, 10 FPS -> 1 m / 0.1 s = 10 m/s = 36 km/h
+    est = SpeedEstimator(meters_per_pixel=0.1, history_len=5)
+    for i in range(5):
+        est.update(1, (0.0, i * 10.0), timestamp=i / 10.0)
+    assert est.estimate_speed_kmh(1) == pytest.approx(36.0)
+
+
+def test_speed_zero_with_single_point_or_unknown_id():
+    est = SpeedEstimator()
+    est.update(1, (0.0, 0.0), timestamp=0.0)
+    assert est.estimate_speed_kmh(1) == 0.0
+    assert est.estimate_speed_kmh(99) == 0.0
+
+
+def test_speed_cleanup_removes_stale_ids():
+    est = SpeedEstimator()
+    est.update(1, (0, 0), timestamp=0.0)
+    est.update(2, (0, 0), timestamp=0.0)
+    est.cleanup(active_ids={1})
+    assert set(est.track_history) == {1}
+
+
+def test_tracker_keeps_same_id_for_moving_object():
+    tracker = CentroidTracker(max_distance=50)
+    first = tracker.update([_det(100, 100)])
+    second = tracker.update([_det(110, 105)])
+    assert list(first) == list(second) == [0]
+
+
+def test_tracker_registers_far_detection_as_new_object():
+    tracker = CentroidTracker(max_distance=50)
+    tracker.update([_det(100, 100)])
+    tracked = tracker.update([_det(100, 100), _det(400, 400)])
+    assert set(tracked) == {0, 1}
+
+
+def test_tracker_deregisters_after_max_disappeared():
+    tracker = CentroidTracker(max_disappeared=2)
+    tracker.update([_det(100, 100)])
+    for _ in range(3):
+        tracker.update([])
+    assert tracker.objects == {}
+
+
+def test_counter_counts_each_object_once_per_crossing():
+    counter = LineCounter(line_y=100)
+    assert counter.update({1: {"centroid": (50, 90), "class": "car"}}) == 0
+    assert counter.update({1: {"centroid": (50, 110), "class": "car"}}) == 1
+    # Geri dönüş tekrar sayılmamalı
+    assert counter.update({1: {"centroid": (50, 90), "class": "car"}}) == 0
+    assert counter.summary() == {"total": 1, "by_class": {"car": 1}}
+
+
+def test_counter_counts_both_directions_by_class():
+    counter = LineCounter(line_y=100)
+    counter.update({1: {"centroid": (0, 90), "class": "car"}, 2: {"centroid": (0, 120), "class": "bus"}})
+    counter.update({1: {"centroid": (0, 105), "class": "car"}, 2: {"centroid": (0, 95), "class": "bus"}})
+    assert counter.summary() == {"total": 2, "by_class": {"car": 1, "bus": 1}}

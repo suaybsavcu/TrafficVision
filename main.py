@@ -46,6 +46,9 @@ def main():
         raise RuntimeError(f"Video kaynağı açılamadı: {args.source}")
 
     frame_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    # Video dosyalarında hız hesabı için kare zamanını kullan (işleme hızından bağımsız).
+    video_fps = cap.get(cv2.CAP_PROP_FPS) if isinstance(source, str) else 0.0
+    use_video_time = video_fps and video_fps > 0
     line_y = int(frame_height * args.line_position)
 
     detector = VehicleDetector()
@@ -66,8 +69,9 @@ def main():
         detections = detector.detect(frame)
         tracked = tracker.update(detections)
 
+        frame_time = frame_idx / video_fps if use_video_time else None
         for obj_id, data in tracked.items():
-            speed_estimator.update(obj_id, data["centroid"])
+            speed_estimator.update(obj_id, data["centroid"], timestamp=frame_time)
 
         new_crossings = counter.update(tracked)
 
