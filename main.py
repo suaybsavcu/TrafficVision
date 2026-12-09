@@ -76,13 +76,18 @@ def main():
         new_crossings = counter.update(tracked)
 
         if new_crossings > 0:
-            for obj_id in list(counter.counted_ids)[-new_crossings:]:
+            # counted_ids bir set olduğu için sırasızdır; bu karede geçen araçları
+            # (ve sınıflarını) doğrudan sayaçtan al.
+            for obj_id, vehicle_class in counter.last_crossings:
                 speed = speed_estimator.estimate_speed_kmh(obj_id)
                 conn.execute(
                     "INSERT INTO counts (timestamp, vehicle_class, speed_kmh) VALUES (?, ?, ?)",
-                    (time.time(), "vehicle", speed),
+                    (time.time(), vehicle_class, speed),
                 )
             conn.commit()
+
+        # Takipten düşen araçların hız geçmişini temizle (bellek sızıntısını önler).
+        speed_estimator.cleanup(active_ids=tracked.keys())
 
         if args.show:
             cv2.line(frame, (0, line_y), (frame.shape[1], line_y), (0, 255, 0), 2)

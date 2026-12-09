@@ -8,12 +8,15 @@ class LineCounter:
         self.counted_ids = set()
         self.last_position = {}  # object_id -> son y konumu
         self.count_by_class = {}
+        # Son update() çağrısında çizgiyi geçen (object_id, sınıf) çiftleri, geçiş sırasıyla.
+        self.last_crossings: list[tuple[int, str]] = []
 
     def update(self, tracked_objects: dict) -> int:
         """tracked_objects: {object_id: {"centroid":(x,y), "class": str}}
         Döndürür: bu karede yeni sayılan araç sayısı
         """
         new_count = 0
+        self.last_crossings = []
 
         for object_id, data in tracked_objects.items():
             cy = data["centroid"][1]
@@ -26,6 +29,7 @@ class LineCounter:
                     self.counted_ids.add(object_id)
                     cls = data.get("class", "vehicle")
                     self.count_by_class[cls] = self.count_by_class.get(cls, 0) + 1
+                    self.last_crossings.append((object_id, cls))
                     new_count += 1
 
             self.last_position[object_id] = cy
