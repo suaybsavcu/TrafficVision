@@ -4,6 +4,7 @@ Kullanım:
     python main.py --source videos/kavsak_ornek.mp4 --line-position 0.6
 """
 import argparse
+import json
 import sqlite3
 import time
 from pathlib import Path
@@ -38,6 +39,8 @@ def main():
     parser.add_argument("--line-position", type=float, default=0.6, help="Sayım çizgisi (0-1 arası, kare yüksekliğine oran)")
     parser.add_argument("--meters-per-pixel", type=float, default=0.05)
     parser.add_argument("--show", action="store_true", help="Görüntüyü ekranda göster")
+    parser.add_argument("--summary-json", type=str, default=None,
+                        help="Sayım özetini JSON olarak kaydet (evaluate_counts.py ile kullanılır)")
     args = parser.parse_args()
 
     source = int(args.source) if args.source.isdigit() else args.source
@@ -111,6 +114,12 @@ def main():
     cap.release()
     cv2.destroyAllWindows()
     print("Bitti. Özet:", counter.summary())
+
+    if args.summary_json:
+        summary = dict(counter.summary(), frames=frame_idx, source=args.source)
+        with open(args.summary_json, "w", encoding="utf-8") as f:
+            json.dump(summary, f, indent=2, ensure_ascii=False)
+        print(f"Özet kaydedildi: {args.summary_json}")
 
 
 if __name__ == "__main__":

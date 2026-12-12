@@ -1,0 +1,86 @@
+"""TrafficVision - Sayım doğruluğunu manuel sayımla karşılaştırır.
+
+README'deki hedef metrik ("sayım doğruluğu >= %90, manuel sayımla karşılaştırma")
+bu betikle ölçülür.
+
+Kullanım:
+    python main.py --source videos/kavsak_ornek.mp4 --summary-json pred.json
+    python evaluate_counts.py --pred pred.json --gt manuel_sayim.json
+
+Her iki JSON da şu biçimdedir (main.py'nin --summary-json çıktısı ile aynı):
+    {"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}
+"""
+import argparse
+import json
+from typing import Dict, Optional
+
+
+def count_accuracy(pred: int, gt: int) -> Optional[float]:
+    """1 - |pred - gt| / gt, 0'ın altına düşmez. gt = 0 ise tanımsız (None)."""
+    if pred < 0 or gt < 0:
+        raise ValueError(f"Counts must be non-negative, got pred={pred}, gt={gt}")
+    if gt == 0:
+        return None
+    return max(0.0, 1.0 - abs(pred - gt) / gt)
+
+
+def compare_counts(pred: Dict, gt: Dict) -> Dict:
+    """Tahmini ve manuel sayım özetlerini karşılaştırır.
+
+    Döndürür: toplam için ve her sınıf için pred, gt, hata (pred - gt) ve doğruluk,
+    ayrıca sınıflar üzerinden ortalama mutlak hata (MAE).
+    """
+    pred_by_class = pred.get("by_class", {})
+    gt_by_class = gt.get("by_class", {})
+    classes = sorted(set(pred_by_class) | set(gt_by_class))
+
+    per_class = {}
+    for cls in classes:
+        p, g = int(pred_by_class.get(cls, 0)), int(gt_by_class.get(cls, 0))
+        per_class[cls] = {"pred": p, "gt": g, "error": p - g, "accuracy": count_accuracy(p, g)}
+
+    pred_total = int(pred.get("total", sum(pred_by_class.values())))
+    gt_total = int(gt.get("total", sum(gt_by_class.values())))
+    mae = sum(abs(m["error"]) for m in per_class.values()) / len(per_class) if per_class else 0.0
+    return {
+        "total": {
+            "pred": pred_total,
+            "gt": gt_total,
+            "error": pred_total - gt_total,
+            "accuracy": count_accuracy(pred_total, gt_total),
+        },
+        "per_class": per_class,
+        "class_mae": mae,
+    }
+
+
+def _fmt(acc: Optional[float]) -> str:
+    return "  n/a" if acc is None else f"{acc * 100:5.1f}%"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Compare TrafficVision counts with a manual count.")
+    parser.add_argument("--pred", required=True, help="main.py --summary-json çıktısı")
+    parser.add_argument("--gt", required=True, help="Manuel sayım JSON dosyası")
+    parser.add_argument("--target", type=float, default=0.90, help="Hedef toplam sayım doğruluğu (0-1)")
+    args = parser.parse_args()
+
+    with open(args.pred, encoding="utf-8") as f:
+        pred = json.load(f)
+    with open(args.gt, encoding="utf-8") as f:
+        gt = json.load(f)
+
+    result = compare_counts(pred, gt)
+    print(f"{'sınıf':<12}{'tahmin':>8}{'manuel':>8}{'hata':>7}{'doğruluk':>10}")
+    for cls, m in result["per_class"].items():
+        print(f"{cls:<12}{m['pred']:>8}{m['gt']:>8}{m['error']:>+7}{_fmt(m['accuracy']):>10}")
+    t = result["total"]
+    print(f"{'TOPLAM':<12}{t['pred']:>8}{t['gt']:>8}{t['error']:>+7}{_fmt(t['accuracy']):>10}")
+    print(f"Sınıf bazlı MAE: {result['class_mae']:.2f}")
+    if t["accuracy"] is not None:
+        status = "TUTTU" if t["accuracy"] >= args.target else "TUTMADI"
+        print(f"Hedef (>= {args.target * 100:.0f}%): {status}")
+
+
+if __name__ == "__main__":
+    main()
