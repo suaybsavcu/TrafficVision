@@ -61,6 +61,25 @@ def test_tracker_deregisters_after_max_disappeared():
     assert tracker.objects == {}
 
 
+def test_tracker_omits_unmatched_objects_from_frame_result():
+    """Kaybolan nesne sonuçta olmamalı ve başka aracın bbox/sınıfını almamalı."""
+    tracker = CentroidTracker(max_distance=50)
+    tracker.update([_det(100, 100, cls="car"), _det(400, 400, cls="truck")])
+    tracked = tracker.update([_det(105, 100, cls="car")])
+    assert set(tracked) == {0}
+    assert tracked[0]["class"] == "car"
+    # Kaybolan nesne hâlâ takipte (max_disappeared dolmadı)
+    assert set(tracker.objects) == {0, 1}
+
+
+def test_tracker_returns_bbox_and_class_of_matched_detection():
+    tracker = CentroidTracker(max_distance=50)
+    tracker.update([_det(100, 100, cls="car"), _det(300, 100, cls="bus")])
+    tracked = tracker.update([_det(310, 100, cls="bus"), _det(110, 100, cls="car")])
+    assert tracked[0]["class"] == "car" and tracked[0]["centroid"] == (110.0, 100.0)
+    assert tracked[1]["class"] == "bus" and tracked[1]["bbox"] == _det(310, 100)["bbox"]
+
+
 def test_counter_counts_each_object_once_per_crossing():
     counter = LineCounter(line_y=100)
     assert counter.update({1: {"centroid": (50, 90), "class": "car"}}) == 0

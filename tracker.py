@@ -30,7 +30,11 @@ class CentroidTracker:
 
     def update(self, detections):
         """detections: [{"bbox": (x1,y1,x2,y2), ...}, ...]
-        Döndürür: {object_id: {"bbox":..., "centroid":...}}
+        Döndürür: {object_id: {"bbox":..., "centroid":..., "class":...}}
+
+        Yalnızca bu karede bir tespitle eşleşen nesneler döner; geçici olarak
+        kaybolan (disappeared) nesneler takipte kalır ama sonuçta yer almaz.
+        Böylece eski bir centroid'e başka bir aracın bbox/sınıfı atanmaz.
         """
         input_centroids = [self._centroid(d["bbox"]) for d in detections]
 
@@ -41,8 +45,11 @@ class CentroidTracker:
                     self.deregister(object_id)
             return {}
 
+        matched = {}  # object_id -> bu karede eşleşen tespit indeksi
+
         if len(self.objects) == 0:
-            for c in input_centroids:
+            for col, c in enumerate(input_centroids):
+                matched[self.next_id] = col
                 self.register(c)
         else:
             object_ids = list(self.objects.keys())
@@ -65,6 +72,7 @@ class CentroidTracker:
                 object_id = object_ids[row]
                 self.objects[object_id] = input_centroids[col]
                 self.disappeared[object_id] = 0
+                matched[object_id] = col
                 used_rows.add(row)
                 used_cols.add(col)
 
@@ -76,12 +84,17 @@ class CentroidTracker:
                     self.deregister(object_id)
 
             unused_cols = set(range(D.shape[1])) - used_cols
-            for col in unused_cols:
+            for col in sorted(unused_cols):
+                matched[self.next_id] = col
                 self.register(input_centroids[col])
 
         result = {}
-        for i, (obj_id, centroid) in enumerate(self.objects.items()):
-            det = min(detections, key=lambda d: np.linalg.norm(np.array(self._centroid(d["bbox"])) - np.array(centroid)))
-            result[obj_id] = {"bbox": det["bbox"], "centroid": centroid, "class": det.get("class", "vehicle")}
+        for obj_id, col in matched.items():
+            det = detections[col]
+            result[obj_id] = {
+                "bbox": det["bbox"],
+                "centroid": self.objects[obj_id],
+                "class": det.get("class", "vehicle"),
+            }
 
         return result
