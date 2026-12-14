@@ -5,9 +5,7 @@ Kullanım:
 """
 import argparse
 import json
-import sqlite3
 import time
-from pathlib import Path
 
 import cv2
 
@@ -15,22 +13,7 @@ from detector import VehicleDetector
 from tracker import CentroidTracker
 from speed_estimator import SpeedEstimator
 from counter import LineCounter
-
-DB_PATH = "trafficvision.db"
-
-
-def init_db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS counts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            timestamp REAL,
-            vehicle_class TEXT,
-            speed_kmh REAL
-        )
-    """)
-    conn.commit()
-    return conn
+from storage import ENV_VAR, init_db, record_crossing, resolve_db_path
 
 
 def main():
@@ -41,6 +24,8 @@ def main():
     parser.add_argument("--show", action="store_true", help="Görüntüyü ekranda göster")
     parser.add_argument("--summary-json", type=str, default=None,
                         help="Sayım özetini JSON olarak kaydet (evaluate_counts.py ile kullanılır)")
+    parser.add_argument("--db", type=str, default=None,
+                        help=f"SQLite dosyası (varsayılan: ${ENV_VAR} ya da repo kökündeki trafficvision.db)")
     args = parser.parse_args()
 
     source = int(args.source) if args.source.isdigit() else args.source
@@ -59,7 +44,9 @@ def main():
     speed_estimator = SpeedEstimator(meters_per_pixel=args.meters_per_pixel)
     counter = LineCounter(line_y=line_y)
 
-    conn = init_db()
+    db_path = resolve_db_path(args.db)
+    conn = init_db(db_path)
+    print(f"Sayım kayıtları: {db_path}")
 
     frame_idx = 0
     start_time = time.time()
@@ -83,10 +70,7 @@ def main():
             # (ve sınıflarını) doğrudan sayaçtan al.
             for obj_id, vehicle_class in counter.last_crossings:
                 speed = speed_estimator.estimate_speed_kmh(obj_id)
-                conn.execute(
-                    "INSERT INTO counts (timestamp, vehicle_class, speed_kmh) VALUES (?, ?, ?)",
-                    (time.time(), vehicle_class, speed),
-                )
+                record_crossing(conn, time.time(), vehicle_class, speed)
             conn.commit()
 
         # Takipten tamamen düşen araçların hız geçmişini temizle (bellek sızıntısını önler).
@@ -113,6 +97,7 @@ def main():
             print(f"Kare {frame_idx} - FPS: {fps:.1f} - Toplam sayım: {counter.summary()}")
 
     cap.release()
+    conn.close()
     cv2.destroyAllWindows()
     print("Bitti. Özet:", counter.summary())
 

@@ -1,15 +1,18 @@
 """TrafficVision - Streamlit canlı istatistik dashboard'u.
 
-Çalıştırma: streamlit run dashboard/app.py
+Çalıştırma: streamlit run app.py
+Veritabanı yolu main.py ile aynı şekilde çözülür (bkz. storage.py);
+farklı bir dosya için: TRAFFICVISION_DB=yol/kayit.db streamlit run app.py
 """
 import sqlite3
-from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-DB_PATH = Path(__file__).resolve().parent.parent / "trafficvision.db"
+from storage import resolve_db_path
+
+DB_PATH = resolve_db_path()
 
 st.set_page_config(page_title="TrafficVision Dashboard", page_icon="🚦", layout="wide")
 st.title("🚦 TrafficVision — Trafik Analiz Paneli")

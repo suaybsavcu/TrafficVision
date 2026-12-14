@@ -27,10 +27,11 @@ Diyarbakır gibi bir şehirde belediye/akıllı şehir projelerine örnek teşki
 ├── tracker.py           # centroid tabanlı takip
 ├── speed_estimator.py   # yaklaşık hız hesabı
 ├── counter.py           # sanal çizgi geçiş sayacı
+├── storage.py           # ortak SQLite yolu ve kayıt fonksiyonları
 ├── main.py              # video analizi + SQLite kaydı
 ├── app.py               # Streamlit dashboard
 ├── evaluate_counts.py   # sayımı manuel sayımla karşılaştırma (doğruluk, MAE)
-├── tests/               # tracker, sayaç, hız tahmini ve değerlendirme testleri
+├── tests/               # tracker, sayaç, hız tahmini, depolama ve değerlendirme testleri
 └── requirements.txt
 ```
 
@@ -45,12 +46,18 @@ python main.py --source videos/kavsak_ornek.mp4 --line-position 0.6 --show
 python main.py --source videos/kavsak_ornek.mp4 --summary-json pred.json
 python evaluate_counts.py --pred pred.json --gt manuel_sayim.json
 
-# Dashboard
+# Dashboard (main.py'nin yazdığı veritabanını okur)
 streamlit run app.py
+
+# Farklı bir veritabanı dosyası kullanmak için
+python main.py --source videos/kavsak_ornek.mp4 --db kayitlar/kavsak1.db
+TRAFFICVISION_DB=kayitlar/kavsak1.db streamlit run app.py
 
 # Birim testleri (YOLO/kamera gerektirmez)
 python -m pytest -q tests
 ```
+
+Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyasına yazılır; öncelik sırası `--db` > `TRAFFICVISION_DB` > varsayılan.
 
 `manuel_sayim.json` biçimi: `{"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}`
 
