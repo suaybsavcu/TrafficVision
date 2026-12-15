@@ -8,6 +8,9 @@ class LineCounter:
         self.counted_ids = set()
         self.last_position = {}  # object_id -> son y konumu
         self.count_by_class = {}
+        # Yön bazlı sayım: "down" = görüntüde yukarıdan aşağı (y artıyor), "up" = aşağıdan yukarı.
+        # Tek kameralı bir yolda iki şeridi (gidiş / geliş) ayrı saymak için kullanılır.
+        self.count_by_direction = {"down": 0, "up": 0}
         # Son update() çağrısında çizgiyi geçen (object_id, sınıf) çiftleri, geçiş sırasıyla.
         self.last_crossings: list[tuple[int, str]] = []
 
@@ -24,11 +27,16 @@ class LineCounter:
 
             if prev_y is not None and object_id not in self.counted_ids:
                 # Çizgiyi yukarıdan aşağı ya da aşağıdan yukarı geçiş kontrolü
-                crossed = (prev_y < self.line_y <= cy) or (prev_y > self.line_y >= cy)
-                if crossed:
+                direction = None
+                if prev_y < self.line_y <= cy:
+                    direction = "down"
+                elif prev_y > self.line_y >= cy:
+                    direction = "up"
+                if direction is not None:
                     self.counted_ids.add(object_id)
                     cls = data.get("class", "vehicle")
                     self.count_by_class[cls] = self.count_by_class.get(cls, 0) + 1
+                    self.count_by_direction[direction] += 1
                     self.last_crossings.append((object_id, cls))
                     new_count += 1
 
@@ -40,5 +48,9 @@ class LineCounter:
     def total_count(self) -> int:
         return len(self.counted_ids)
 
-    def summary(self) -> dict:
-        return {"total": self.total_count, "by_class": dict(self.count_by_class)}
+    def summary(self, include_direction: bool = False) -> dict:
+        """Sayım özeti. ``include_direction=True`` ise ``by_direction`` ({"down", "up"}) de eklenir."""
+        result = {"total": self.total_count, "by_class": dict(self.count_by_class)}
+        if include_direction:
+            result["by_direction"] = dict(self.count_by_direction)
+        return result

@@ -87,6 +87,9 @@ def main():
                             cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
             cv2.putText(frame, f"Toplam: {counter.total_count}", (20, 40),
                         cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+            dirs = counter.count_by_direction
+            cv2.putText(frame, f"Asagi: {dirs['down']}  Yukari: {dirs['up']}", (20, 75),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
             cv2.imshow("TrafficVision", frame)
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
@@ -99,10 +102,10 @@ def main():
     cap.release()
     conn.close()
     cv2.destroyAllWindows()
-    print("Bitti. Özet:", counter.summary())
+    print("Bitti. Özet:", counter.summary(include_direction=True))
 
     if args.summary_json:
-        summary = dict(counter.summary(), frames=frame_idx, source=args.source)
+        summary = dict(counter.summary(include_direction=True), frames=frame_idx, source=args.source)
         with open(args.summary_json, "w", encoding="utf-8") as f:
             json.dump(summary, f, indent=2, ensure_ascii=False)
         print(f"Özet kaydedildi: {args.summary_json}")

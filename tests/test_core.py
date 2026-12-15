@@ -96,6 +96,19 @@ def test_counter_counts_both_directions_by_class():
     assert counter.summary() == {"total": 2, "by_class": {"car": 1, "bus": 1}}
 
 
+def test_counter_counts_crossings_by_direction():
+    counter = LineCounter(line_y=100)
+    counter.update({1: {"centroid": (0, 90), "class": "car"}, 2: {"centroid": (0, 120), "class": "bus"},
+                    3: {"centroid": (0, 80), "class": "car"}})
+    counter.update({1: {"centroid": (0, 105), "class": "car"}, 2: {"centroid": (0, 95), "class": "bus"},
+                    3: {"centroid": (0, 100), "class": "car"}})  # 3 tam çizgiye değdi -> aşağı sayılır
+    assert counter.count_by_direction == {"down": 2, "up": 1}
+    summary = counter.summary(include_direction=True)
+    assert summary["by_direction"] == {"down": 2, "up": 1}
+    assert summary["total"] == sum(summary["by_direction"].values())
+    assert "by_direction" not in counter.summary()
+
+
 def test_counter_reports_crossings_of_current_frame_with_class():
     counter = LineCounter(line_y=100)
     counter.update({1: {"centroid": (0, 90), "class": "car"}, 2: {"centroid": (0, 90), "class": "truck"}})

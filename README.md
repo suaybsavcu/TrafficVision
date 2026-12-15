@@ -8,7 +8,7 @@ Diyarbakır gibi bir şehirde belediye/akıllı şehir projelerine örnek teşki
 ## 🧠 Yaklaşım
 1. **Tespit:** YOLOv8 (nano/small) ile araç tespiti (araba, kamyon, otobüs, motosiklet sınıfları)
 2. **Takip:** Merkez-nokta (centroid) tabanlı hafif takipçi ile araçların kare kare takibi (aynı aracı tekrar saymamak için)
-3. **Sayım:** Tanımlı bir sanal çizgiyi geçen araçların sayılması
+3. **Sayım:** Tanımlı bir sanal çizgiyi geçen araçların sınıf ve yön bazında (aşağı / yukarı, ör. gidiş / geliş şeridi) sayılması
 4. **Hız tahmini:** Piksel/zaman oranı ve `--meters-per-pixel` kalibrasyonu ile yaklaşık hız
 5. **Kayıt ve dashboard:** Geçişler SQLite'a yazılır, Streamlit + Plotly ile görselleştirilir
 
@@ -60,6 +60,8 @@ python -m pytest -q tests
 Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyasına yazılır; öncelik sırası `--db` > `TRAFFICVISION_DB` > varsayılan.
 
 `manuel_sayim.json` biçimi: `{"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}`
+
+`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). `evaluate_counts.py` bu alanı yok sayar.
 
 > Hız tahmini, video dosyalarında kare zamanını (`kare_no / FPS`) kullanır; böylece işleme hızı gerçek zamandan yavaş olsa bile km/s değeri doğru ölçeklenir. Canlı kamerada duvar saati kullanılır.
 
