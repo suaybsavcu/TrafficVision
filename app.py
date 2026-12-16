@@ -20,7 +20,7 @@ st.title("🚦 TrafficVision — Trafik Analiz Paneli")
 
 def load_data() -> pd.DataFrame:
     if not DB_PATH.exists():
-        return pd.DataFrame(columns=["id", "timestamp", "vehicle_class", "speed_kmh"])
+        return pd.DataFrame(columns=["id", "timestamp", "vehicle_class", "speed_kmh", "direction"])
     conn = sqlite3.connect(DB_PATH)
     df = pd.read_sql_query("SELECT * FROM counts", conn)
     conn.close()
@@ -44,6 +44,15 @@ else:
     hourly = df.groupby("hour").size().reset_index(name="count")
     fig1 = px.bar(hourly, x="hour", y="count", labels={"hour": "Saat", "count": "Araç Sayısı"})
     st.plotly_chart(fig1, use_container_width=True)
+
+    if "direction" in df.columns and df["direction"].notna().any():
+        st.subheader("Yön Dağılımı")
+        by_dir = (df.dropna(subset=["direction"])
+                  .groupby(["direction", "vehicle_class"]).size().reset_index(name="count"))
+        fig_dir = px.bar(by_dir, x="direction", y="count", color="vehicle_class",
+                         labels={"direction": "Yön (down / up)", "count": "Araç Sayısı",
+                                 "vehicle_class": "Sınıf"})
+        st.plotly_chart(fig_dir, use_container_width=True)
 
     st.subheader("Hız Dağılımı")
     fig2 = px.histogram(df, x="speed_kmh", nbins=20, labels={"speed_kmh": "Hız (km/h)"})

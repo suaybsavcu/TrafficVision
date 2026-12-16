@@ -11,8 +11,8 @@ class LineCounter:
         # Yön bazlı sayım: "down" = görüntüde yukarıdan aşağı (y artıyor), "up" = aşağıdan yukarı.
         # Tek kameralı bir yolda iki şeridi (gidiş / geliş) ayrı saymak için kullanılır.
         self.count_by_direction = {"down": 0, "up": 0}
-        # Son update() çağrısında çizgiyi geçen (object_id, sınıf) çiftleri, geçiş sırasıyla.
-        self.last_crossings: list[tuple[int, str]] = []
+        # Son update() çağrısında çizgiyi geçen (object_id, sınıf, yön) üçlüleri, geçiş sırasıyla.
+        self.last_crossings: list[tuple[int, str, str]] = []
 
     def update(self, tracked_objects: dict) -> int:
         """tracked_objects: {object_id: {"centroid":(x,y), "class": str}}
@@ -37,7 +37,7 @@ class LineCounter:
                     cls = data.get("class", "vehicle")
                     self.count_by_class[cls] = self.count_by_class.get(cls, 0) + 1
                     self.count_by_direction[direction] += 1
-                    self.last_crossings.append((object_id, cls))
+                    self.last_crossings.append((object_id, cls, direction))
                     new_count += 1
 
             self.last_position[object_id] = cy

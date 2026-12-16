@@ -26,7 +26,11 @@ def resolve_db_path(explicit: Optional[Union[str, Path]] = None) -> Path:
 
 
 def init_db(db_path: Union[str, Path]) -> sqlite3.Connection:
-    """Open (and create if needed) the counts table."""
+    """Open (and create if needed) the counts table.
+
+    Databases written by older versions lack the ``direction`` column; it is
+    added in place so existing rows are kept (their direction stays NULL).
+    """
     db_path = Path(db_path)
     if db_path.parent and not db_path.parent.exists():
         db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -36,17 +40,26 @@ def init_db(db_path: Union[str, Path]) -> sqlite3.Connection:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             timestamp REAL,
             vehicle_class TEXT,
-            speed_kmh REAL
+            speed_kmh REAL,
+            direction TEXT
         )
     """)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(counts)")}
+    if "direction" not in columns:
+        conn.execute("ALTER TABLE counts ADD COLUMN direction TEXT")
     conn.commit()
     return conn
 
 
 def record_crossing(conn: sqlite3.Connection, timestamp: float, vehicle_class: str,
-                    speed_kmh: Optional[float]) -> None:
-    """Insert one line-crossing event (caller commits)."""
+                    speed_kmh: Optional[float], direction: Optional[str] = None) -> None:
+    """Insert one line-crossing event (caller commits).
+
+    ``direction`` is ``"down"`` / ``"up"`` as produced by ``LineCounter``.
+    """
+    if direction not in (None, "down", "up"):
+        raise ValueError(f"direction must be 'down', 'up' or None, got {direction!r}")
     conn.execute(
-        "INSERT INTO counts (timestamp, vehicle_class, speed_kmh) VALUES (?, ?, ?)",
-        (timestamp, vehicle_class, speed_kmh),
+        "INSERT INTO counts (timestamp, vehicle_class, speed_kmh, direction) VALUES (?, ?, ?, ?)",
+        (timestamp, vehicle_class, speed_kmh, direction),
     )

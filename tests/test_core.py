@@ -113,8 +113,8 @@ def test_counter_reports_crossings_of_current_frame_with_class():
     counter = LineCounter(line_y=100)
     counter.update({1: {"centroid": (0, 90), "class": "car"}, 2: {"centroid": (0, 90), "class": "truck"}})
     counter.update({1: {"centroid": (0, 110), "class": "car"}, 2: {"centroid": (0, 95), "class": "truck"}})
-    assert counter.last_crossings == [(1, "car")]
+    assert counter.last_crossings == [(1, "car", "down")]
     counter.update({1: {"centroid": (0, 120), "class": "car"}, 2: {"centroid": (0, 105), "class": "truck"}})
-    assert counter.last_crossings == [(2, "truck")]
+    assert counter.last_crossings == [(2, "truck", "down")]
     counter.update({1: {"centroid": (0, 130), "class": "car"}, 2: {"centroid": (0, 115), "class": "truck"}})
     assert counter.last_crossings == []

@@ -57,7 +57,7 @@ TRAFFICVISION_DB=kayitlar/kavsak1.db streamlit run app.py
 python -m pytest -q tests
 ```
 
-Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyasına yazılır; öncelik sırası `--db` > `TRAFFICVISION_DB` > varsayılan.
+Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyasına yazılır; öncelik sırası `--db` > `TRAFFICVISION_DB` > varsayılan. Her geçiş sınıf, hız ve yön (`down` / `up`) ile kaydedilir; dashboard yön dağılımını da gösterir. Eski sürümün oluşturduğu veritabanlarına `direction` sütunu otomatik eklenir (eski satırlarda boş kalır).
 
 `manuel_sayim.json` biçimi: `{"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}`
 

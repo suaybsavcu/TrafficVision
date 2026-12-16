@@ -68,9 +68,9 @@ def main():
         if new_crossings > 0:
             # counted_ids bir set olduğu için sırasızdır; bu karede geçen araçları
             # (ve sınıflarını) doğrudan sayaçtan al.
-            for obj_id, vehicle_class in counter.last_crossings:
+            for obj_id, vehicle_class, direction in counter.last_crossings:
                 speed = speed_estimator.estimate_speed_kmh(obj_id)
-                record_crossing(conn, time.time(), vehicle_class, speed)
+                record_crossing(conn, time.time(), vehicle_class, speed, direction=direction)
             conn.commit()
 
         # Takipten tamamen düşen araçların hız geçmişini temizle (bellek sızıntısını önler).
