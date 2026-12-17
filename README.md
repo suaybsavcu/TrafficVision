@@ -30,7 +30,7 @@ Diyarbakır gibi bir şehirde belediye/akıllı şehir projelerine örnek teşki
 ├── storage.py           # ortak SQLite yolu ve kayıt fonksiyonları
 ├── main.py              # video analizi + SQLite kaydı
 ├── app.py               # Streamlit dashboard
-├── evaluate_counts.py   # sayımı manuel sayımla karşılaştırma (doğruluk, MAE)
+├── evaluate_counts.py   # sayımı manuel sayımla karşılaştırma (sınıf / yön doğruluğu, MAE)
 ├── tests/               # tracker, sayaç, hız tahmini, depolama ve değerlendirme testleri
 └── requirements.txt
 ```
@@ -61,7 +61,7 @@ Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyas
 
 `manuel_sayim.json` biçimi: `{"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}`
 
-`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). `evaluate_counts.py` bu alanı yok sayar.
+`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır.
 
 > Hız tahmini, video dosyalarında kare zamanını (`kare_no / FPS`) kullanır; böylece işleme hızı gerçek zamandan yavaş olsa bile km/s değeri doğru ölçeklenir. Canlı kamerada duvar saati kullanılır.
 

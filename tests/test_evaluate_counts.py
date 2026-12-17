@@ -51,3 +51,34 @@ def test_cli_prints_target_status(tmp_path):
         capture_output=True, text=True, check=True,
     ).stdout
     assert "TOPLAM" in out and "TUTTU" in out
+
+
+def test_compare_counts_skips_direction_when_gt_has_none():
+    r = compare_counts({"total": 3, "by_class": {"car": 3}, "by_direction": {"down": 2, "up": 1}},
+                       {"total": 3, "by_class": {"car": 3}})
+    assert r["per_direction"] is None
+
+
+def test_compare_counts_evaluates_direction_when_gt_has_it():
+    pred = {"total": 10, "by_class": {"car": 10}, "by_direction": {"down": 7, "up": 3}}
+    gt = {"total": 10, "by_class": {"car": 10}, "by_direction": {"down": 6, "up": 4}}
+    r = compare_counts(pred, gt)
+    assert r["per_direction"]["down"] == {"pred": 7, "gt": 6, "error": 1, "accuracy": pytest.approx(5 / 6)}
+    assert r["per_direction"]["up"]["error"] == -1
+    assert r["per_direction"]["up"]["accuracy"] == pytest.approx(0.75)
+
+
+def test_compare_counts_direction_missing_in_pred_counts_as_zero():
+    r = compare_counts({"total": 0, "by_class": {}}, {"total": 2, "by_class": {"car": 2}, "by_direction": {"up": 2}})
+    assert r["per_direction"]["up"] == {"pred": 0, "gt": 2, "error": -2, "accuracy": 0.0}
+
+
+def test_cli_prints_direction_table(tmp_path):
+    pred, gt = tmp_path / "pred.json", tmp_path / "gt.json"
+    pred.write_text(json.dumps({"total": 5, "by_class": {"car": 5}, "by_direction": {"down": 3, "up": 2}}))
+    gt.write_text(json.dumps({"total": 5, "by_class": {"car": 5}, "by_direction": {"down": 3, "up": 2}}))
+    out = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "evaluate_counts.py"), "--pred", str(pred), "--gt", str(gt)],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    assert "yön" in out and "down" in out and "100.0%" in out

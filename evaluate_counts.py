@@ -9,6 +9,9 @@ Kullanım:
 
 Her iki JSON da şu biçimdedir (main.py'nin --summary-json çıktısı ile aynı):
     {"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}
+
+Manuel sayımda isteğe bağlı "by_direction" alanı varsa ({"down": 25, "up": 17})
+yön bazlı sayım da değerlendirilir; yoksa bu bölüm atlanır.
 """
 import argparse
 import json
@@ -24,20 +27,30 @@ def count_accuracy(pred: int, gt: int) -> Optional[float]:
     return max(0.0, 1.0 - abs(pred - gt) / gt)
 
 
+def _compare_groups(pred_counts: Dict, gt_counts: Dict) -> Dict[str, Dict]:
+    """Anahtar bazında (sınıf ya da yön) pred, gt, hata ve doğruluk tablosu üretir."""
+    per_key = {}
+    for key in sorted(set(pred_counts) | set(gt_counts)):
+        p, g = int(pred_counts.get(key, 0)), int(gt_counts.get(key, 0))
+        per_key[key] = {"pred": p, "gt": g, "error": p - g, "accuracy": count_accuracy(p, g)}
+    return per_key
+
+
 def compare_counts(pred: Dict, gt: Dict) -> Dict:
     """Tahmini ve manuel sayım özetlerini karşılaştırır.
 
     Döndürür: toplam için ve her sınıf için pred, gt, hata (pred - gt) ve doğruluk,
-    ayrıca sınıflar üzerinden ortalama mutlak hata (MAE).
+    ayrıca sınıflar üzerinden ortalama mutlak hata (MAE). Manuel sayımda
+    "by_direction" varsa aynı tablo yönler için "per_direction" altında döner,
+    yoksa "per_direction" None olur.
     """
     pred_by_class = pred.get("by_class", {})
     gt_by_class = gt.get("by_class", {})
-    classes = sorted(set(pred_by_class) | set(gt_by_class))
-
-    per_class = {}
-    for cls in classes:
-        p, g = int(pred_by_class.get(cls, 0)), int(gt_by_class.get(cls, 0))
-        per_class[cls] = {"pred": p, "gt": g, "error": p - g, "accuracy": count_accuracy(p, g)}
+    per_class = _compare_groups(pred_by_class, gt_by_class)
+    gt_by_direction = gt.get("by_direction")
+    per_direction = (
+        _compare_groups(pred.get("by_direction", {}), gt_by_direction) if gt_by_direction is not None else None
+    )
 
     pred_total = int(pred.get("total", sum(pred_by_class.values())))
     gt_total = int(gt.get("total", sum(gt_by_class.values())))
@@ -51,6 +64,7 @@ def compare_counts(pred: Dict, gt: Dict) -> Dict:
         },
         "per_class": per_class,
         "class_mae": mae,
+        "per_direction": per_direction,
     }
 
 
@@ -77,6 +91,10 @@ def main() -> None:
     t = result["total"]
     print(f"{'TOPLAM':<12}{t['pred']:>8}{t['gt']:>8}{t['error']:>+7}{_fmt(t['accuracy']):>10}")
     print(f"Sınıf bazlı MAE: {result['class_mae']:.2f}")
+    if result["per_direction"] is not None:
+        print(f"\n{'yön':<12}{'tahmin':>8}{'manuel':>8}{'hata':>7}{'doğruluk':>10}")
+        for direction, m in result["per_direction"].items():
+            print(f"{direction:<12}{m['pred']:>8}{m['gt']:>8}{m['error']:>+7}{_fmt(m['accuracy']):>10}")
     if t["accuracy"] is not None:
         status = "TUTTU" if t["accuracy"] >= args.target else "TUTMADI"
         print(f"Hedef (>= {args.target * 100:.0f}%): {status}")
