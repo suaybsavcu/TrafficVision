@@ -9,7 +9,7 @@ Diyarbakır gibi bir şehirde belediye/akıllı şehir projelerine örnek teşki
 1. **Tespit:** YOLOv8 (nano/small) ile araç tespiti (araba, kamyon, otobüs, motosiklet sınıfları)
 2. **Takip:** Merkez-nokta (centroid) tabanlı hafif takipçi ile araçların kare kare takibi (aynı aracı tekrar saymamak için)
 3. **Sayım:** Tanımlı bir sanal çizgiyi geçen araçların sınıf ve yön bazında (aşağı / yukarı, ör. gidiş / geliş şeridi) sayılması
-4. **Hız tahmini:** Piksel/zaman oranı ve `--meters-per-pixel` kalibrasyonu ile yaklaşık hız
+4. **Hız tahmini:** Piksel/zaman oranı ve `--meters-per-pixel` (ya da iki referans noktadan `--calibrate`) kalibrasyonu ile yaklaşık hız
 5. **Kayıt ve dashboard:** Geçişler SQLite'a yazılır, Streamlit + Plotly ile görselleştirilir
 
 ## 🛠 Teknoloji Yığını
@@ -41,6 +41,9 @@ pip install -r requirements.txt
 
 # Video analizi (--show ile ekranda gösterir)
 python main.py --source videos/kavsak_ornek.mp4 --line-position 0.6 --show
+
+# Hız kalibrasyonu: görüntüde 3.5 m'lik şerit genişliği (100,200)-(170,200) piksellerine denk geliyorsa
+python main.py --source videos/kavsak_ornek.mp4 --calibrate 100,200,170,200,3.5
 
 # Sayım özetini JSON olarak kaydet ve manuel sayımla karşılaştır
 python main.py --source videos/kavsak_ornek.mp4 --summary-json pred.json

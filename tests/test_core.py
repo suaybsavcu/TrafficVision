@@ -7,7 +7,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from counter import LineCounter  # noqa: E402
-from speed_estimator import SpeedEstimator  # noqa: E402
+from speed_estimator import SpeedEstimator, meters_per_pixel_from_reference, parse_calibration  # noqa: E402
 from tracker import CentroidTracker  # noqa: E402
 
 
@@ -118,3 +118,18 @@ def test_counter_reports_crossings_of_current_frame_with_class():
     assert counter.last_crossings == [(2, "truck", "down")]
     counter.update({1: {"centroid": (0, 130), "class": "car"}, 2: {"centroid": (0, 115), "class": "truck"}})
     assert counter.last_crossings == []
+
+
+def test_meters_per_pixel_from_reference_distance():
+    # 3.5 m lane width spanning 70 px horizontally -> 0.05 m/px
+    assert meters_per_pixel_from_reference((100, 200), (170, 200), 3.5) == pytest.approx(0.05)
+
+
+def test_parse_calibration_matches_reference_helper():
+    assert parse_calibration("0,0,30,40,10") == pytest.approx(0.2)  # 50 px -> 10 m
+
+
+@pytest.mark.parametrize("value", ["1,2,3", "0,0,0,0,5", "0,0,10,0,-1", "a,b,c,d,e"])
+def test_parse_calibration_rejects_bad_input(value):
+    with pytest.raises(ValueError):
+        parse_calibration(value)

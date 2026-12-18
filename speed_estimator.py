@@ -5,7 +5,30 @@ Burada basit bir "meters_per_pixel" varsayımıyla yaklaşık değer üretiriz.
 """
 import time
 from collections import deque
-from typing import Optional
+from typing import Optional, Sequence, Tuple
+
+
+def meters_per_pixel_from_reference(p1: Tuple[float, float], p2: Tuple[float, float],
+                                    distance_m: float) -> float:
+    """Kalibrasyon: görüntüdeki iki nokta arası bilinen gerçek mesafeden metre/piksel oranı.
+
+    Örn. bir şerit çizgisinin iki ucu (piksel) ve gerçek uzunluğu (metre).
+    """
+    if distance_m <= 0:
+        raise ValueError(f"distance_m must be positive, got {distance_m}")
+    pixel_dist = ((p2[0] - p1[0]) ** 2 + (p2[1] - p1[1]) ** 2) ** 0.5
+    if pixel_dist == 0:
+        raise ValueError("reference points must be different pixels")
+    return distance_m / pixel_dist
+
+
+def parse_calibration(value: str) -> float:
+    """Parse ``"x1,y1,x2,y2,metre"`` (``--calibrate`` formatı) into meters per pixel."""
+    parts: Sequence[str] = [p.strip() for p in value.split(",")]
+    if len(parts) != 5:
+        raise ValueError(f"expected 'x1,y1,x2,y2,meters', got {value!r}")
+    x1, y1, x2, y2, meters = (float(p) for p in parts)
+    return meters_per_pixel_from_reference((x1, y1), (x2, y2), meters)
 
 
 class SpeedEstimator:

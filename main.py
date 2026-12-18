@@ -11,7 +11,7 @@ import cv2
 
 from detector import VehicleDetector
 from tracker import CentroidTracker
-from speed_estimator import SpeedEstimator
+from speed_estimator import SpeedEstimator, parse_calibration
 from counter import LineCounter
 from storage import ENV_VAR, init_db, record_crossing, resolve_db_path
 
@@ -21,12 +21,21 @@ def main():
     parser.add_argument("--source", type=str, default="0", help="Video dosyası ya da kamera index'i")
     parser.add_argument("--line-position", type=float, default=0.6, help="Sayım çizgisi (0-1 arası, kare yüksekliğine oran)")
     parser.add_argument("--meters-per-pixel", type=float, default=0.05)
+    parser.add_argument("--calibrate", type=str, default=None, metavar="x1,y1,x2,y2,metre",
+                        help="İki piksel noktası ve aralarındaki gerçek mesafe (m); "
+                             "verilirse --meters-per-pixel bundan hesaplanır")
     parser.add_argument("--show", action="store_true", help="Görüntüyü ekranda göster")
     parser.add_argument("--summary-json", type=str, default=None,
                         help="Sayım özetini JSON olarak kaydet (evaluate_counts.py ile kullanılır)")
     parser.add_argument("--db", type=str, default=None,
                         help=f"SQLite dosyası (varsayılan: ${ENV_VAR} ya da repo kökündeki trafficvision.db)")
     args = parser.parse_args()
+    if args.calibrate:
+        try:
+            args.meters_per_pixel = parse_calibration(args.calibrate)
+        except ValueError as exc:
+            parser.error(f"--calibrate: {exc}")
+        print(f"Kalibrasyon: {args.meters_per_pixel:.4f} m/piksel")
 
     source = int(args.source) if args.source.isdigit() else args.source
     cap = cv2.VideoCapture(source)
