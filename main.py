@@ -78,7 +78,8 @@ def main():
             # counted_ids bir set olduğu için sırasızdır; bu karede geçen araçları
             # (ve sınıflarını) doğrudan sayaçtan al.
             for obj_id, vehicle_class, direction in counter.last_crossings:
-                speed = speed_estimator.estimate_speed_kmh(obj_id)
+                # Hız geçmişi yetersizse NULL kaydet; 0.0 ortalama hızı aşağı çeker.
+                speed = speed_estimator.speed_or_none(obj_id)
                 record_crossing(conn, time.time(), vehicle_class, speed, direction=direction)
             conn.commit()
 

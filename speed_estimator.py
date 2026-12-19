@@ -55,6 +55,19 @@ class SpeedEstimator:
             self.track_history[object_id] = deque(maxlen=self.history_len)
         self.track_history[object_id].append((centroid, now))
 
+    def has_estimate(self, object_id) -> bool:
+        """True if the object has at least two timed positions (a real speed can be computed)."""
+        history = self.track_history.get(object_id)
+        return bool(history) and len(history) >= 2 and history[-1][1] > history[0][1]
+
+    def speed_or_none(self, object_id) -> Optional[float]:
+        """Speed in km/h, or ``None`` when there is not enough history yet.
+
+        Use this when storing results: ``estimate_speed_kmh`` returns ``0.0`` for unknown
+        speeds (fine for the overlay), which would bias the average speed downwards.
+        """
+        return self.estimate_speed_kmh(object_id) if self.has_estimate(object_id) else None
+
     def estimate_speed_kmh(self, object_id) -> float:
         history = self.track_history.get(object_id)
         if not history or len(history) < 2:

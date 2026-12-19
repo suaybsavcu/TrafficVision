@@ -35,10 +35,12 @@ df = load_data()
 if df.empty:
     st.info("Henüz veri yok. Önce `python main.py --source <video>` ile analiz çalıştırın.")
 else:
-    col1, col2, col3 = st.columns(3)
+    speeds = df["speed_kmh"].dropna()
+    col1, col2, col3, col4 = st.columns(4)
     col1.metric("Toplam Araç", len(df))
-    col2.metric("Ortalama Hız (km/h)", f"{df['speed_kmh'].mean():.1f}")
-    col3.metric("Maks. Hız (km/h)", f"{df['speed_kmh'].max():.1f}")
+    col2.metric("Ortalama Hız (km/h)", f"{speeds.mean():.1f}" if not speeds.empty else "—")
+    col3.metric("Maks. Hız (km/h)", f"{speeds.max():.1f}" if not speeds.empty else "—")
+    col4.metric("Hızı Ölçülemeyen", int(df["speed_kmh"].isna().sum()))
 
     st.subheader("Saatlik Yoğunluk")
     hourly = df.groupby("hour").size().reset_index(name="count")
@@ -55,7 +57,7 @@ else:
         st.plotly_chart(fig_dir, use_container_width=True)
 
     st.subheader("Hız Dağılımı")
-    fig2 = px.histogram(df, x="speed_kmh", nbins=20, labels={"speed_kmh": "Hız (km/h)"})
+    fig2 = px.histogram(df.dropna(subset=["speed_kmh"]), x="speed_kmh", nbins=20, labels={"speed_kmh": "Hız (km/h)"})
     st.plotly_chart(fig2, use_container_width=True)
 
     st.subheader("Ham Veri")

@@ -66,7 +66,7 @@ Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyas
 
 `--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır.
 
-> Hız tahmini, video dosyalarında kare zamanını (`kare_no / FPS`) kullanır; böylece işleme hızı gerçek zamandan yavaş olsa bile km/s değeri doğru ölçeklenir. Canlı kamerada duvar saati kullanılır.
+> Hız tahmini, video dosyalarında kare zamanını (`kare_no / FPS`) kullanır; böylece işleme hızı gerçek zamandan yavaş olsa bile km/s değeri doğru ölçeklenir. Canlı kamerada duvar saati kullanılır. Çizgiyi geçtiğinde henüz en az iki zamanlı konumu olmayan araçların hızı `0` yerine boş (NULL) kaydedilir; dashboard ortalama/maks. hızı yalnızca ölçülen hızlardan hesaplar ve hızı ölçülemeyen geçiş sayısını ayrıca gösterir.
 
 ## 📊 Hedef Metrikler
 - Araç sayım doğruluğu: ≥ %90 (manuel sayımla karşılaştırma, `evaluate_counts.py` ile ölçülür; henüz gerçek bir videoda ölçülmedi)

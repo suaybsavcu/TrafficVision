@@ -31,6 +31,24 @@ def test_speed_zero_with_single_point_or_unknown_id():
     assert est.estimate_speed_kmh(99) == 0.0
 
 
+def test_speed_or_none_distinguishes_unknown_from_stationary():
+    est = SpeedEstimator(meters_per_pixel=0.1)
+    assert est.speed_or_none(99) is None
+    est.update(1, (0.0, 0.0), timestamp=0.0)
+    assert est.speed_or_none(1) is None          # tek nokta: hız bilinmiyor
+    est.update(1, (0.0, 0.0), timestamp=0.5)
+    assert est.speed_or_none(1) == 0.0           # iki nokta, hareket yok: gerçekten 0
+    est.update(1, (0.0, 10.0), timestamp=1.0)
+    assert est.speed_or_none(1) == pytest.approx(3.6)
+
+
+def test_speed_or_none_requires_time_to_pass():
+    est = SpeedEstimator()
+    est.update(1, (0.0, 0.0), timestamp=1.0)
+    est.update(1, (5.0, 0.0), timestamp=1.0)
+    assert est.speed_or_none(1) is None
+
+
 def test_speed_cleanup_removes_stale_ids():
     est = SpeedEstimator()
     est.update(1, (0, 0), timestamp=0.0)
