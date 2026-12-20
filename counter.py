@@ -1,10 +1,13 @@
 """TrafficVision - Sanal çizgi geçiş sayacı."""
+from typing import Iterable
 
 
 class LineCounter:
     def __init__(self, line_y: float):
         """line_y: sayım çizgisinin kare yüksekliğine oranı (0.0 - 1.0) yerine mutlak piksel y'si."""
         self.line_y = line_y
+        # Takipte olan ve çizgiyi zaten geçmiş ID'ler (tekrar sayılmasın diye).
+        # cleanup() takipten düşen ID'leri buradan siler; toplam sayı bundan etkilenmez.
         self.counted_ids = set()
         self.last_position = {}  # object_id -> son y konumu
         self.count_by_class = {}
@@ -44,9 +47,23 @@ class LineCounter:
 
         return new_count
 
+    def cleanup(self, active_ids: Iterable[int]) -> None:
+        """Takipten düşen ID'lerin durumunu sil (uzun canlı yayınlarda bellek büyümesini önler).
+
+        ``CentroidTracker`` ID'leri tekrar kullanmadığı için silinen bir ID bir daha
+        görünmez; bu yüzden sayımlar (``total_count``, sınıf / yön sayıları) korunur.
+        Birkaç kare kaybolan ama hâlâ takipte olan araçların son konumu silinmez.
+        """
+        active = set(active_ids)
+        for object_id in [oid for oid in self.last_position if oid not in active]:
+            del self.last_position[object_id]
+        self.counted_ids &= active
+
     @property
     def total_count(self) -> int:
-        return len(self.counted_ids)
+        # counted_ids cleanup() ile küçüldüğü için toplam, yön sayımlarından hesaplanır
+        # (her geçiş tam olarak bir yöne sayılır).
+        return sum(self.count_by_direction.values())
 
     def summary(self, include_direction: bool = False) -> dict:
         """Sayım özeti. ``include_direction=True`` ise ``by_direction`` ({"down", "up"}) de eklenir."""

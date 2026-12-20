@@ -83,9 +83,10 @@ def main():
                 record_crossing(conn, time.time(), vehicle_class, speed, direction=direction)
             conn.commit()
 
-        # Takipten tamamen düşen araçların hız geçmişini temizle (bellek sızıntısını önler).
+        # Takipten tamamen düşen araçların hız geçmişini ve sayaç durumunu temizle (bellek sızıntısını önler).
         # Birkaç kare kaybolan ama hâlâ takipte olan araçların geçmişi korunur.
         speed_estimator.cleanup(active_ids=tracker.objects.keys())
+        counter.cleanup(active_ids=tracker.objects.keys())
 
         if args.show:
             cv2.line(frame, (0, line_y), (frame.shape[1], line_y), (0, 255, 0), 2)

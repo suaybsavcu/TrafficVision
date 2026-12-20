@@ -138,6 +138,27 @@ def test_counter_reports_crossings_of_current_frame_with_class():
     assert counter.last_crossings == []
 
 
+def test_counter_cleanup_drops_stale_ids_but_keeps_counts():
+    counter = LineCounter(line_y=100)
+    counter.update({1: {"centroid": (0, 90), "class": "car"}, 2: {"centroid": (0, 50), "class": "bus"},
+                    3: {"centroid": (0, 120), "class": "truck"}})
+    counter.update({1: {"centroid": (0, 110), "class": "car"}, 2: {"centroid": (0, 60), "class": "bus"},
+                    3: {"centroid": (0, 95), "class": "truck"}})
+    before = counter.summary(include_direction=True)
+    assert before["total"] == 2
+
+    # 1 ve 3 takipten düştü; 2 kayıp ama hâlâ takipte.
+    counter.cleanup(active_ids={2})
+    assert set(counter.last_position) == {2}
+    assert counter.counted_ids == set()
+    assert counter.summary(include_direction=True) == before
+    assert counter.total_count == 2
+
+    # Takipte kalan nesnenin son konumu korunduğu için sonraki geçişi sayılır.
+    assert counter.update({2: {"centroid": (0, 105), "class": "bus"}}) == 1
+    assert counter.total_count == 3
+
+
 def test_meters_per_pixel_from_reference_distance():
     # 3.5 m lane width spanning 70 px horizontally -> 0.05 m/px
     assert meters_per_pixel_from_reference((100, 200), (170, 200), 3.5) == pytest.approx(0.05)
