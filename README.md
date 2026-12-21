@@ -6,7 +6,7 @@ Trafik kamerası görüntüsünden/videosundan **gerçek zamanlı araç sayımı
 Diyarbakır gibi bir şehirde belediye/akıllı şehir projelerine örnek teşkil edecek, düşük maliyetli bir trafik analiz prototipi geliştirmek (NASA Space Apps / akıllı şehir temalı sunumlar için de uygun).
 
 ## 🧠 Yaklaşım
-1. **Tespit:** YOLOv8 (nano/small) ile araç tespiti (araba, kamyon, otobüs, motosiklet sınıfları)
+1. **Tespit:** YOLOv8 (nano/small, `--model` ile seçilir; güven eşiği `--conf`) ile araç tespiti (araba, kamyon, otobüs, motosiklet sınıfları)
 2. **Takip:** Merkez-nokta (centroid) tabanlı hafif takipçi ile araçların kare kare takibi (aynı aracı tekrar saymamak için)
 3. **Sayım:** Tanımlı bir sanal çizgiyi geçen araçların sınıf ve yön bazında (aşağı / yukarı, ör. gidiş / geliş şeridi) sayılması
 4. **Hız tahmini:** Piksel/zaman oranı ve `--meters-per-pixel` (ya da iki referans noktadan `--calibrate`) kalibrasyonu ile yaklaşık hız
@@ -31,7 +31,7 @@ Diyarbakır gibi bir şehirde belediye/akıllı şehir projelerine örnek teşki
 ├── main.py              # video analizi + SQLite kaydı
 ├── app.py               # Streamlit dashboard
 ├── evaluate_counts.py   # sayımı manuel sayımla karşılaştırma (sınıf / yön doğruluğu, MAE)
-├── tests/               # tracker, sayaç, hız tahmini, depolama ve değerlendirme testleri
+├── tests/               # tracker, sayaç, hız tahmini, depolama, CLI ve değerlendirme testleri
 └── requirements.txt
 ```
 
@@ -41,6 +41,9 @@ pip install -r requirements.txt
 
 # Video analizi (--show ile ekranda gösterir)
 python main.py --source videos/kavsak_ornek.mp4 --line-position 0.6 --show
+
+# Daha büyük model ve farklı güven eşiği (varsayılan: yolov8n.pt, 0.4)
+python main.py --source videos/kavsak_ornek.mp4 --model yolov8s.pt --conf 0.3
 
 # Hız kalibrasyonu: görüntüde 3.5 m'lik şerit genişliği (100,200)-(170,200) piksellerine denk geliyorsa
 python main.py --source videos/kavsak_ornek.mp4 --calibrate 100,200,170,200,3.5
@@ -64,7 +67,9 @@ Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyas
 
 `manuel_sayim.json` biçimi: `{"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}`
 
-`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır.
+`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Sonuçların hangi ayarla üretildiği bilinsin diye `frames`, `source`, `model` ve `conf` alanları da yazılır; böylece farklı `--model` / `--conf` ayarları aynı manuel sayımla `evaluate_counts.py` üzerinden karşılaştırılabilir. Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır.
+
+Geçersiz argümanlar (`--line-position` 0-1 dışında, `--conf` 0-1 dışında, pozitif olmayan `--meters-per-pixel`) video açılmadan hata mesajıyla reddedilir.
 
 > Hız tahmini, video dosyalarında kare zamanını (`kare_no / FPS`) kullanır; böylece işleme hızı gerçek zamandan yavaş olsa bile km/s değeri doğru ölçeklenir. Canlı kamerada duvar saati kullanılır. Çizgiyi geçtiğinde henüz en az iki zamanlı konumu olmayan araçların hızı `0` yerine boş (NULL) kaydedilir; dashboard ortalama/maks. hızı yalnızca ölçülen hızlardan hesaplar ve hızı ölçülemeyen geçiş sayısını ayrıca gösterir.
 

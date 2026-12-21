@@ -1,5 +1,4 @@
 """TrafficVision - YOLOv8 tabanlı araç tespiti."""
-from ultralytics import YOLO
 
 # COCO sınıflarında araçlarla ilgili id'ler
 VEHICLE_CLASSES = {2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
@@ -7,6 +6,15 @@ VEHICLE_CLASSES = {2: "car", 3: "motorcycle", 5: "bus", 7: "truck"}
 
 class VehicleDetector:
     def __init__(self, model_path: str = "yolov8n.pt", conf: float = 0.4):
+        """``model_path``: YOLOv8 ağırlıkları (ör. ``yolov8n.pt`` hızlı, ``yolov8s.pt`` daha doğru;
+        yerel dosya yoksa Ultralytics indirir). ``conf``: en düşük tespit güveni (0-1].
+        """
+        if not 0.0 < conf <= 1.0:
+            raise ValueError(f"conf 0 ile 1 arasında olmalı, verilen: {conf}")
+        # ultralytics ağır bir bağımlılık; yalnızca dedektör oluşturulunca içe aktarılır
+        # (main.py'nin argüman ayrıştırması ve testleri YOLO kurulu olmadan çalışabilsin).
+        from ultralytics import YOLO
+
         self.model = YOLO(model_path)
         self.conf = conf
 

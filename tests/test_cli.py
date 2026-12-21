@@ -1,0 +1,51 @@
+"""main.py argüman ayrıştırma testleri (YOLO / video gerektirmez)."""
+import os
+import sys
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+pytest.importorskip("cv2")
+
+import main  # noqa: E402
+
+
+def test_defaults_use_nano_model_and_default_conf():
+    args = main.parse_args([])
+    assert args.model == "yolov8n.pt" == main.DEFAULT_MODEL
+    assert args.conf == pytest.approx(main.DEFAULT_CONF)
+    assert args.line_position == pytest.approx(0.6)
+
+
+def test_model_and_conf_are_configurable():
+    args = main.parse_args(["--model", "yolov8s.pt", "--conf", "0.25"])
+    assert args.model == "yolov8s.pt"
+    assert args.conf == pytest.approx(0.25)
+
+
+@pytest.mark.parametrize("argv", [
+    ["--conf", "0"],
+    ["--conf", "1.5"],
+    ["--line-position", "0"],
+    ["--line-position", "1.2"],
+    ["--meters-per-pixel", "-0.1"],
+    ["--calibrate", "0,0,0,0,3.5"],
+])
+def test_invalid_arguments_exit_with_error(argv, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main.parse_args(argv)
+    assert exc.value.code == 2
+    assert "error" in capsys.readouterr().err
+
+
+def test_calibrate_overrides_meters_per_pixel():
+    args = main.parse_args(["--calibrate", "100,200,170,200,3.5"])
+    assert args.meters_per_pixel == pytest.approx(3.5 / 70)
+
+
+def test_detector_rejects_invalid_conf_before_loading_yolo():
+    from detector import VehicleDetector
+
+    with pytest.raises(ValueError):
+        VehicleDetector(conf=0.0)

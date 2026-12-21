@@ -2,6 +2,7 @@
 
 Kullanım:
     python main.py --source videos/kavsak_ornek.mp4 --line-position 0.6
+    python main.py --source videos/kavsak_ornek.mp4 --model yolov8s.pt --conf 0.3
 """
 import argparse
 import json
@@ -16,10 +17,19 @@ from counter import LineCounter
 from storage import ENV_VAR, init_db, record_crossing, resolve_db_path
 
 
-def main():
-    parser = argparse.ArgumentParser()
+DEFAULT_MODEL = "yolov8n.pt"
+DEFAULT_CONF = 0.4
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="TrafficVision: araç sayımı, yön ve hız tahmini")
     parser.add_argument("--source", type=str, default="0", help="Video dosyası ya da kamera index'i")
     parser.add_argument("--line-position", type=float, default=0.6, help="Sayım çizgisi (0-1 arası, kare yüksekliğine oran)")
+    parser.add_argument("--model", type=str, default=DEFAULT_MODEL,
+                        help="YOLOv8 ağırlıkları, ör. yolov8n.pt (hızlı) ya da yolov8s.pt (daha doğru) "
+                             f"(varsayılan: {DEFAULT_MODEL})")
+    parser.add_argument("--conf", type=float, default=DEFAULT_CONF,
+                        help=f"En düşük tespit güveni, 0-1 (varsayılan: {DEFAULT_CONF})")
     parser.add_argument("--meters-per-pixel", type=float, default=0.05)
     parser.add_argument("--calibrate", type=str, default=None, metavar="x1,y1,x2,y2,metre",
                         help="İki piksel noktası ve aralarındaki gerçek mesafe (m); "
@@ -29,13 +39,30 @@ def main():
                         help="Sayım özetini JSON olarak kaydet (evaluate_counts.py ile kullanılır)")
     parser.add_argument("--db", type=str, default=None,
                         help=f"SQLite dosyası (varsayılan: ${ENV_VAR} ya da repo kökündeki trafficvision.db)")
-    args = parser.parse_args()
+    return parser
+
+
+def parse_args(argv=None) -> argparse.Namespace:
+    """Argümanları ayrıştırır ve doğrular; geçersiz değerde açıklayıcı mesajla çıkar."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not 0.0 < args.line_position < 1.0:
+        parser.error("--line-position 0 ile 1 arasında olmalı (kare yüksekliğine oran)")
+    if not 0.0 < args.conf <= 1.0:
+        parser.error("--conf 0 ile 1 arasında olmalı")
+    if args.meters_per_pixel <= 0:
+        parser.error("--meters-per-pixel pozitif olmalı")
     if args.calibrate:
         try:
             args.meters_per_pixel = parse_calibration(args.calibrate)
         except ValueError as exc:
             parser.error(f"--calibrate: {exc}")
         print(f"Kalibrasyon: {args.meters_per_pixel:.4f} m/piksel")
+    return args
+
+
+def main(argv=None):
+    args = parse_args(argv)
 
     source = int(args.source) if args.source.isdigit() else args.source
     cap = cv2.VideoCapture(source)
@@ -48,7 +75,7 @@ def main():
     use_video_time = video_fps and video_fps > 0
     line_y = int(frame_height * args.line_position)
 
-    detector = VehicleDetector()
+    detector = VehicleDetector(model_path=args.model, conf=args.conf)
     tracker = CentroidTracker()
     speed_estimator = SpeedEstimator(meters_per_pixel=args.meters_per_pixel)
     counter = LineCounter(line_y=line_y)
@@ -116,7 +143,8 @@ def main():
     print("Bitti. Özet:", counter.summary(include_direction=True))
 
     if args.summary_json:
-        summary = dict(counter.summary(include_direction=True), frames=frame_idx, source=args.source)
+        summary = dict(counter.summary(include_direction=True), frames=frame_idx, source=args.source,
+                       model=args.model, conf=args.conf)
         with open(args.summary_json, "w", encoding="utf-8") as f:
             json.dump(summary, f, indent=2, ensure_ascii=False)
         print(f"Özet kaydedildi: {args.summary_json}")
