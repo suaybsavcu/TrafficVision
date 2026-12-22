@@ -3,6 +3,7 @@
 Kullanım:
     python main.py --source videos/kavsak_ornek.mp4 --line-position 0.6
     python main.py --source videos/kavsak_ornek.mp4 --model yolov8s.pt --conf 0.3
+    python main.py --source videos/kavsak_ornek.mp4 --speed-limit 50
 """
 import argparse
 import json
@@ -12,7 +13,7 @@ import cv2
 
 from detector import VehicleDetector
 from tracker import CentroidTracker
-from speed_estimator import SpeedEstimator, parse_calibration
+from speed_estimator import SpeedEstimator, SpeedingTracker, parse_calibration
 from counter import LineCounter
 from storage import ENV_VAR, init_db, record_crossing, resolve_db_path
 
@@ -34,6 +35,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--calibrate", type=str, default=None, metavar="x1,y1,x2,y2,metre",
                         help="İki piksel noktası ve aralarındaki gerçek mesafe (m); "
                              "verilirse --meters-per-pixel bundan hesaplanır")
+    parser.add_argument("--speed-limit", type=float, default=None, metavar="KMH",
+                        help="Hız sınırı (km/h); verilirse sınırı aşan geçişler sayılır, "
+                             "ekranda kırmızı çizilir ve özete 'speeding' olarak yazılır")
     parser.add_argument("--show", action="store_true", help="Görüntüyü ekranda göster")
     parser.add_argument("--summary-json", type=str, default=None,
                         help="Sayım özetini JSON olarak kaydet (evaluate_counts.py ile kullanılır)")
@@ -52,6 +56,8 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--conf 0 ile 1 arasında olmalı")
     if args.meters_per_pixel <= 0:
         parser.error("--meters-per-pixel pozitif olmalı")
+    if args.speed_limit is not None and args.speed_limit <= 0:
+        parser.error("--speed-limit pozitif olmalı (km/h)")
     if args.calibrate:
         try:
             args.meters_per_pixel = parse_calibration(args.calibrate)
@@ -79,6 +85,7 @@ def main(argv=None):
     tracker = CentroidTracker()
     speed_estimator = SpeedEstimator(meters_per_pixel=args.meters_per_pixel)
     counter = LineCounter(line_y=line_y)
+    speeding = SpeedingTracker(args.speed_limit) if args.speed_limit else None
 
     db_path = resolve_db_path(args.db)
     conn = init_db(db_path)
@@ -108,6 +115,8 @@ def main(argv=None):
                 # Hız geçmişi yetersizse NULL kaydet; 0.0 ortalama hızı aşağı çeker.
                 speed = speed_estimator.speed_or_none(obj_id)
                 record_crossing(conn, time.time(), vehicle_class, speed, direction=direction)
+                if speeding is not None and speeding.add(speed):
+                    print(f"Hız ihlali: ID{obj_id} {vehicle_class} {speed} km/h > {args.speed_limit} km/h")
             conn.commit()
 
         # Takipten tamamen düşen araçların hız geçmişini ve sayaç durumunu temizle (bellek sızıntısını önler).
@@ -120,7 +129,8 @@ def main(argv=None):
             for obj_id, data in tracked.items():
                 x1, y1, x2, y2 = map(int, data["bbox"])
                 speed = speed_estimator.estimate_speed_kmh(obj_id)
-                cv2.rectangle(frame, (x1, y1), (x2, y2), (255, 0, 0), 2)
+                over = speeding is not None and speed > speeding.limit_kmh
+                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 255) if over else (255, 0, 0), 2)
                 cv2.putText(frame, f"ID{obj_id} {speed}km/h", (x1, y1 - 10),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
             cv2.putText(frame, f"Toplam: {counter.total_count}", (20, 40),
@@ -141,10 +151,14 @@ def main(argv=None):
     conn.close()
     cv2.destroyAllWindows()
     print("Bitti. Özet:", counter.summary(include_direction=True))
+    if speeding is not None:
+        print("Hız ihlali özeti:", speeding.summary())
 
     if args.summary_json:
         summary = dict(counter.summary(include_direction=True), frames=frame_idx, source=args.source,
                        model=args.model, conf=args.conf)
+        if speeding is not None:
+            summary["speeding"] = speeding.summary()
         with open(args.summary_json, "w", encoding="utf-8") as f:
             json.dump(summary, f, indent=2, ensure_ascii=False)
         print(f"Özet kaydedildi: {args.summary_json}")

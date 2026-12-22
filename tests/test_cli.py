@@ -31,6 +31,8 @@ def test_model_and_conf_are_configurable():
     ["--line-position", "1.2"],
     ["--meters-per-pixel", "-0.1"],
     ["--calibrate", "0,0,0,0,3.5"],
+    ["--speed-limit", "0"],
+    ["--speed-limit", "-30"],
 ])
 def test_invalid_arguments_exit_with_error(argv, capsys):
     with pytest.raises(SystemExit) as exc:
@@ -49,3 +51,8 @@ def test_detector_rejects_invalid_conf_before_loading_yolo():
 
     with pytest.raises(ValueError):
         VehicleDetector(conf=0.0)
+
+
+def test_speed_limit_is_optional_and_configurable():
+    assert main.parse_args([]).speed_limit is None
+    assert main.parse_args(["--speed-limit", "50"]).speed_limit == pytest.approx(50.0)

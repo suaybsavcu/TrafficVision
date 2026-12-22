@@ -9,7 +9,7 @@ Diyarbakır gibi bir şehirde belediye/akıllı şehir projelerine örnek teşki
 1. **Tespit:** YOLOv8 (nano/small, `--model` ile seçilir; güven eşiği `--conf`) ile araç tespiti (araba, kamyon, otobüs, motosiklet sınıfları)
 2. **Takip:** Merkez-nokta (centroid) tabanlı hafif takipçi ile araçların kare kare takibi (aynı aracı tekrar saymamak için)
 3. **Sayım:** Tanımlı bir sanal çizgiyi geçen araçların sınıf ve yön bazında (aşağı / yukarı, ör. gidiş / geliş şeridi) sayılması
-4. **Hız tahmini:** Piksel/zaman oranı ve `--meters-per-pixel` (ya da iki referans noktadan `--calibrate`) kalibrasyonu ile yaklaşık hız
+4. **Hız tahmini:** Piksel/zaman oranı ve `--meters-per-pixel` (ya da iki referans noktadan `--calibrate`) kalibrasyonu ile yaklaşık hız; `--speed-limit` ile sınırı aşan geçişlerin sayımı
 5. **Kayıt ve dashboard:** Geçişler SQLite'a yazılır, Streamlit + Plotly ile görselleştirilir
 
 ## 🛠 Teknoloji Yığını
@@ -48,6 +48,9 @@ python main.py --source videos/kavsak_ornek.mp4 --model yolov8s.pt --conf 0.3
 # Hız kalibrasyonu: görüntüde 3.5 m'lik şerit genişliği (100,200)-(170,200) piksellerine denk geliyorsa
 python main.py --source videos/kavsak_ornek.mp4 --calibrate 100,200,170,200,3.5
 
+# Hız ihlali: 50 km/h üstündeki geçişleri say (--show ile ihlal eden araçlar kırmızı kutuyla çizilir)
+python main.py --source videos/kavsak_ornek.mp4 --calibrate 100,200,170,200,3.5 --speed-limit 50 --summary-json pred.json
+
 # Sayım özetini JSON olarak kaydet ve manuel sayımla karşılaştır
 python main.py --source videos/kavsak_ornek.mp4 --summary-json pred.json
 python evaluate_counts.py --pred pred.json --gt manuel_sayim.json
@@ -69,7 +72,9 @@ Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyas
 
 `--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Sonuçların hangi ayarla üretildiği bilinsin diye `frames`, `source`, `model` ve `conf` alanları da yazılır; böylece farklı `--model` / `--conf` ayarları aynı manuel sayımla `evaluate_counts.py` üzerinden karşılaştırılabilir. Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır.
 
-Geçersiz argümanlar (`--line-position` 0-1 dışında, `--conf` 0-1 dışında, pozitif olmayan `--meters-per-pixel`) video açılmadan hata mesajıyla reddedilir.
+`--speed-limit` verilirse özet JSON'a `"speeding"` alanı eklenir: `limit_kmh`, `violations` (sınırı aşan geçiş), `measured` / `unmeasured` (hızı ölçülebilen / ölçülemeyen geçiş), `violation_rate` (ihlal / ölçülen) ve `max_speed_kmh`. Hızı ölçülemeyen geçişler ihlal sayılmaz. Hız tahmini yaklaşık olduğu için (bkz. kalibrasyon) bu değerler ceza amaçlı değil, analiz amaçlıdır.
+
+Geçersiz argümanlar (`--line-position` 0-1 dışında, `--conf` 0-1 dışında, pozitif olmayan `--meters-per-pixel` ya da `--speed-limit`) video açılmadan hata mesajıyla reddedilir.
 
 > Hız tahmini, video dosyalarında kare zamanını (`kare_no / FPS`) kullanır; böylece işleme hızı gerçek zamandan yavaş olsa bile km/s değeri doğru ölçeklenir. Canlı kamerada duvar saati kullanılır. Çizgiyi geçtiğinde henüz en az iki zamanlı konumu olmayan araçların hızı `0` yerine boş (NULL) kaydedilir; dashboard ortalama/maks. hızı yalnızca ölçülen hızlardan hesaplar ve hızı ölçülemeyen geçiş sayısını ayrıca gösterir.
 

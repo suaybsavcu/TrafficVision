@@ -7,7 +7,12 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from counter import LineCounter  # noqa: E402
-from speed_estimator import SpeedEstimator, meters_per_pixel_from_reference, parse_calibration  # noqa: E402
+from speed_estimator import (  # noqa: E402
+    SpeedEstimator,
+    SpeedingTracker,
+    meters_per_pixel_from_reference,
+    parse_calibration,
+)
 from tracker import CentroidTracker  # noqa: E402
 
 
@@ -172,3 +177,22 @@ def test_parse_calibration_matches_reference_helper():
 def test_parse_calibration_rejects_bad_input(value):
     with pytest.raises(ValueError):
         parse_calibration(value)
+
+
+def test_speeding_tracker_counts_only_measured_speeds_above_limit():
+    tracker = SpeedingTracker(limit_kmh=50)
+    flags = [tracker.add(s) for s in (30.0, 50.0, 72.5, None, 51.0)]
+    assert flags == [False, False, True, False, True]  # tam sınırdaki hız ihlal değil
+    summary = tracker.summary()
+    assert summary["violations"] == 2
+    assert summary["measured"] == 4
+    assert summary["unmeasured"] == 1
+    assert summary["violation_rate"] == pytest.approx(0.5)
+    assert summary["max_speed_kmh"] == pytest.approx(72.5)
+
+
+def test_speeding_tracker_empty_and_invalid_limit():
+    summary = SpeedingTracker(limit_kmh=30).summary()
+    assert summary["violation_rate"] is None and summary["max_speed_kmh"] is None
+    with pytest.raises(ValueError):
+        SpeedingTracker(limit_kmh=0)

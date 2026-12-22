@@ -31,6 +31,47 @@ def parse_calibration(value: str) -> float:
     return meters_per_pixel_from_reference((x1, y1), (x2, y2), meters)
 
 
+class SpeedingTracker:
+    """Hız sınırını aşan geçişleri sayar (``--speed-limit``).
+
+    Yalnızca ölçülebilen hızlar (``None`` olmayan) değerlendirilir; hızı ölçülemeyen
+    geçişler ihlal sayılmaz ama ``unmeasured`` altında ayrıca raporlanır.
+    """
+
+    def __init__(self, limit_kmh: float):
+        if limit_kmh <= 0:
+            raise ValueError(f"limit_kmh must be positive, got {limit_kmh}")
+        self.limit_kmh = float(limit_kmh)
+        self.measured = 0
+        self.unmeasured = 0
+        self.violations = 0
+        self.max_speed: Optional[float] = None
+
+    def add(self, speed_kmh: Optional[float]) -> bool:
+        """Bir geçişin hızını ekler; sınır aşıldıysa True döner."""
+        if speed_kmh is None:
+            self.unmeasured += 1
+            return False
+        self.measured += 1
+        if self.max_speed is None or speed_kmh > self.max_speed:
+            self.max_speed = speed_kmh
+        if speed_kmh > self.limit_kmh:
+            self.violations += 1
+            return True
+        return False
+
+    def summary(self) -> dict:
+        rate = self.violations / self.measured if self.measured else None
+        return {
+            "limit_kmh": self.limit_kmh,
+            "violations": self.violations,
+            "measured": self.measured,
+            "unmeasured": self.unmeasured,
+            "violation_rate": rate,
+            "max_speed_kmh": self.max_speed,
+        }
+
+
 class SpeedEstimator:
     def __init__(self, meters_per_pixel: float = 0.05, history_len: int = 5):
         """
