@@ -70,7 +70,7 @@ Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyas
 
 `manuel_sayim.json` biçimi: `{"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}`
 
-`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Sonuçların hangi ayarla üretildiği bilinsin diye `frames`, `source`, `model` ve `conf` alanları da yazılır; böylece farklı `--model` / `--conf` ayarları aynı manuel sayımla `evaluate_counts.py` üzerinden karşılaştırılabilir. Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır.
+`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Sonuçların hangi ayarla üretildiği bilinsin diye `frames`, `source`, `model` ve `conf` alanları, işleme süresi için de `elapsed_seconds` ve ortalama `processing_fps` (işlenen kare / geçen süre) yazılır; böylece farklı `--model` / `--conf` ayarları aynı manuel sayımla `evaluate_counts.py` üzerinden karşılaştırılabilir. Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır. Tahmin özetinde `processing_fps` varsa `evaluate_counts.py` işleme hızını `--fps-target` (varsayılan 15) ile karşılaştırıp `TUTTU` / `TUTMADI` yazar.
 
 `--speed-limit` verilirse özet JSON'a `"speeding"` alanı eklenir: `limit_kmh`, `violations` (sınırı aşan geçiş), `measured` / `unmeasured` (hızı ölçülebilen / ölçülemeyen geçiş), `violation_rate` (ihlal / ölçülen) ve `max_speed_kmh`. Hızı ölçülemeyen geçişler ihlal sayılmaz. Hız tahmini yaklaşık olduğu için (bkz. kalibrasyon) bu değerler ceza amaçlı değil, analiz amaçlıdır.
 
@@ -80,7 +80,7 @@ Geçersiz argümanlar (`--line-position` 0-1 dışında, `--conf` 0-1 dışında
 
 ## 📊 Hedef Metrikler
 - Araç sayım doğruluğu: ≥ %90 (manuel sayımla karşılaştırma, `evaluate_counts.py` ile ölçülür; henüz gerçek bir videoda ölçülmedi)
-- Gerçek zamanlı işleme: ≥ 15 FPS (GPU'suz orta seviye donanımda)
+- Gerçek zamanlı işleme: ≥ 15 FPS (GPU'suz orta seviye donanımda; `--summary-json` içindeki `processing_fps` ile ölçülür, `--show` kapalıyken ölçmek daha adil olur)
 
 ## 🗺 Yol Haritası
 - [ ] ByteTrack ile takip doğruluğunu karşılaştırmak

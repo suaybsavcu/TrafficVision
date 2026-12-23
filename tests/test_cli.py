@@ -56,3 +56,12 @@ def test_detector_rejects_invalid_conf_before_loading_yolo():
 def test_speed_limit_is_optional_and_configurable():
     assert main.parse_args([]).speed_limit is None
     assert main.parse_args(["--speed-limit", "50"]).speed_limit == pytest.approx(50.0)
+
+
+def test_processing_stats_reports_mean_fps():
+    assert main.processing_stats(300, 20.0) == {"elapsed_seconds": 20.0, "processing_fps": 15.0}
+
+
+def test_processing_stats_is_none_without_frames_or_time():
+    assert main.processing_stats(0, 5.0)["processing_fps"] is None
+    assert main.processing_stats(10, 0.0)["processing_fps"] is None

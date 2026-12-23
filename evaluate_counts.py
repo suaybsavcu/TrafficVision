@@ -12,6 +12,9 @@ Her iki JSON da şu biçimdedir (main.py'nin --summary-json çıktısı ile ayn�
 
 Manuel sayımda isteğe bağlı "by_direction" alanı varsa ({"down": 25, "up": 17})
 yön bazlı sayım da değerlendirilir; yoksa bu bölüm atlanır.
+
+Tahmin JSON'unda "processing_fps" varsa (main.py --summary-json yazar) işleme hızı
+--fps-target ile (varsayılan 15 FPS) karşılaştırılır.
 """
 import argparse
 import json
@@ -68,6 +71,18 @@ def compare_counts(pred: Dict, gt: Dict) -> Dict:
     }
 
 
+def fps_status(pred: Dict, target_fps: float) -> Optional[Dict]:
+    """Tahmin özetindeki işleme hızını hedefle karşılaştırır.
+
+    "processing_fps" yoksa ya da None ise (eski özetler, boş video) None döner.
+    """
+    fps = pred.get("processing_fps")
+    if fps is None:
+        return None
+    fps = float(fps)
+    return {"fps": fps, "target": target_fps, "met": fps >= target_fps}
+
+
 def _fmt(acc: Optional[float]) -> str:
     return "  n/a" if acc is None else f"{acc * 100:5.1f}%"
 
@@ -77,6 +92,8 @@ def main() -> None:
     parser.add_argument("--pred", required=True, help="main.py --summary-json çıktısı")
     parser.add_argument("--gt", required=True, help="Manuel sayım JSON dosyası")
     parser.add_argument("--target", type=float, default=0.90, help="Hedef toplam sayım doğruluğu (0-1)")
+    parser.add_argument("--fps-target", type=float, default=15.0,
+                        help="Hedef işleme hızı (FPS); tahmin özetinde processing_fps varsa kontrol edilir")
     args = parser.parse_args()
 
     with open(args.pred, encoding="utf-8") as f:
@@ -98,6 +115,10 @@ def main() -> None:
     if t["accuracy"] is not None:
         status = "TUTTU" if t["accuracy"] >= args.target else "TUTMADI"
         print(f"Hedef (>= {args.target * 100:.0f}%): {status}")
+    speed = fps_status(pred, args.fps_target)
+    if speed is not None:
+        status = "TUTTU" if speed["met"] else "TUTMADI"
+        print(f"İşleme hızı: {speed['fps']:.1f} FPS, hedef (>= {speed['target']:.0f} FPS): {status}")
 
 
 if __name__ == "__main__":

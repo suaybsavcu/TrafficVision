@@ -9,7 +9,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from evaluate_counts import compare_counts, count_accuracy  # noqa: E402
+from evaluate_counts import compare_counts, count_accuracy, fps_status  # noqa: E402
 
 
 def test_count_accuracy_basic_cases():
@@ -82,3 +82,22 @@ def test_cli_prints_direction_table(tmp_path):
         capture_output=True, text=True, check=True,
     ).stdout
     assert "yön" in out and "down" in out and "100.0%" in out
+
+
+def test_fps_status_compares_with_target_and_skips_old_summaries():
+    assert fps_status({"processing_fps": 18.2}, 15.0) == {"fps": 18.2, "target": 15.0, "met": True}
+    assert fps_status({"processing_fps": 9.5}, 15.0)["met"] is False
+    assert fps_status({"total": 3}, 15.0) is None
+    assert fps_status({"processing_fps": None}, 15.0) is None
+
+
+def test_cli_prints_fps_status(tmp_path):
+    pred, gt = tmp_path / "pred.json", tmp_path / "gt.json"
+    pred.write_text(json.dumps({"total": 5, "by_class": {"car": 5}, "processing_fps": 12.0}))
+    gt.write_text(json.dumps({"total": 5, "by_class": {"car": 5}}))
+    out = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "evaluate_counts.py"), "--pred", str(pred), "--gt", str(gt),
+         "--fps-target", "10"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    assert "12.0 FPS" in out and ">= 10 FPS): TUTTU" in out

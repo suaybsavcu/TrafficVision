@@ -22,6 +22,17 @@ DEFAULT_MODEL = "yolov8n.pt"
 DEFAULT_CONF = 0.4
 
 
+def processing_stats(frames: int, elapsed_seconds: float) -> dict:
+    """Return elapsed time and mean processing FPS for the summary JSON.
+
+    FPS is None when no frame was processed or no time elapsed, so a failed
+    run is never reported as fast.
+    """
+    elapsed = max(0.0, float(elapsed_seconds))
+    fps = round(frames / elapsed, 2) if frames > 0 and elapsed > 0 else None
+    return {"elapsed_seconds": round(elapsed, 2), "processing_fps": fps}
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="TrafficVision: araç sayımı, yön ve hız tahmini")
     parser.add_argument("--source", type=str, default="0", help="Video dosyası ya da kamera index'i")
@@ -147,6 +158,7 @@ def main(argv=None):
             fps = frame_idx / (time.time() - start_time)
             print(f"Kare {frame_idx} - FPS: {fps:.1f} - Toplam sayım: {counter.summary()}")
 
+    elapsed = time.time() - start_time
     cap.release()
     conn.close()
     cv2.destroyAllWindows()
@@ -156,7 +168,7 @@ def main(argv=None):
 
     if args.summary_json:
         summary = dict(counter.summary(include_direction=True), frames=frame_idx, source=args.source,
-                       model=args.model, conf=args.conf)
+                       model=args.model, conf=args.conf, **processing_stats(frame_idx, elapsed))
         if speeding is not None:
             summary["speeding"] = speeding.summary()
         with open(args.summary_json, "w", encoding="utf-8") as f:
