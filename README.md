@@ -55,6 +55,9 @@ python main.py --source videos/kavsak_ornek.mp4 --calibrate 100,200,170,200,3.5 
 python main.py --source videos/kavsak_ornek.mp4 --summary-json pred.json
 python evaluate_counts.py --pred pred.json --gt manuel_sayim.json
 
+# Sonucu JSON'a yaz, hedef tutmazsa 1 koduyla çık (CI / toplu deney)
+python evaluate_counts.py --pred pred.json --gt manuel_sayim.json --output-json eval.json --strict
+
 # Dashboard (main.py'nin yazdığı veritabanını okur)
 streamlit run app.py
 
@@ -70,7 +73,7 @@ Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyas
 
 `manuel_sayim.json` biçimi: `{"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}`
 
-`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Sonuçların hangi ayarla üretildiği bilinsin diye `frames`, `source`, `model` ve `conf` alanları, işleme süresi için de `elapsed_seconds` ve ortalama `processing_fps` (işlenen kare / geçen süre) yazılır; böylece farklı `--model` / `--conf` ayarları aynı manuel sayımla `evaluate_counts.py` üzerinden karşılaştırılabilir. Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır. Tahmin özetinde `processing_fps` varsa `evaluate_counts.py` işleme hızını `--fps-target` (varsayılan 15) ile karşılaştırıp `TUTTU` / `TUTMADI` yazar.
+`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Sonuçların hangi ayarla üretildiği bilinsin diye `frames`, `source`, `model` ve `conf` alanları, işleme süresi için de `elapsed_seconds` ve ortalama `processing_fps` (işlenen kare / geçen süre) yazılır; böylece farklı `--model` / `--conf` ayarları aynı manuel sayımla `evaluate_counts.py` üzerinden karşılaştırılabilir. Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır. Tahmin özetinde `processing_fps` varsa `evaluate_counts.py` işleme hızını `--fps-target` (varsayılan 15) ile karşılaştırıp `TUTTU` / `TUTMADI` yazar. `--output-json` tabloyu, FPS durumunu ve `targets` / `failed` alanlarını JSON'a yazar; `--strict` ölçülebilen bir hedef (sayım doğruluğu ya da FPS) tutmadığında betiği 1 koduyla bitirir. `--target` (0, 1] aralığı dışında ya da `--fps-target` pozitif değilse hata verir.
 
 `--speed-limit` verilirse özet JSON'a `"speeding"` alanı eklenir: `limit_kmh`, `violations` (sınırı aşan geçiş), `measured` / `unmeasured` (hızı ölçülebilen / ölçülemeyen geçiş), `violation_rate` (ihlal / ölçülen) ve `max_speed_kmh`. Hızı ölçülemeyen geçişler ihlal sayılmaz. Hız tahmini yaklaşık olduğu için (bkz. kalibrasyon) bu değerler ceza amaçlı değil, analiz amaçlıdır.
 

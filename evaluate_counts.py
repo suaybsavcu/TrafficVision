@@ -15,10 +15,14 @@ yön bazlı sayım da değerlendirilir; yoksa bu bölüm atlanır.
 
 Tahmin JSON'unda "processing_fps" varsa (main.py --summary-json yazar) işleme hızı
 --fps-target ile (varsayılan 15 FPS) karşılaştırılır.
+
+--output-json ile sonuç tablosu ve hedef durumları JSON olarak kaydedilir; --strict
+verilirse ölçülebilen bir hedef tutmadığında betik 1 koduyla çıkar (CI / toplu deney için).
 """
 import argparse
 import json
-from typing import Dict, Optional
+import sys
+from typing import Dict, List, Optional
 
 
 def count_accuracy(pred: int, gt: int) -> Optional[float]:
@@ -83,6 +87,21 @@ def fps_status(pred: Dict, target_fps: float) -> Optional[Dict]:
     return {"fps": fps, "target": target_fps, "met": fps >= target_fps}
 
 
+def target_status(result: Dict, target: float, speed: Optional[Dict]) -> Dict:
+    """Sayım ve FPS hedeflerinin durumunu döndürür.
+
+    Her hedef için True / False, ölçülemiyorsa (gt toplamı 0, processing_fps yok) None.
+    "failed" listesi tutmayan hedeflerin adlarını içerir.
+    """
+    acc = result["total"]["accuracy"]
+    status = {
+        "count_accuracy": None if acc is None else acc >= target,
+        "fps": None if speed is None else speed["met"],
+    }
+    failed: List[str] = [name for name, ok in status.items() if ok is False]
+    return {"targets": status, "failed": failed}
+
+
 def _fmt(acc: Optional[float]) -> str:
     return "  n/a" if acc is None else f"{acc * 100:5.1f}%"
 
@@ -94,7 +113,14 @@ def main() -> None:
     parser.add_argument("--target", type=float, default=0.90, help="Hedef toplam sayım doğruluğu (0-1)")
     parser.add_argument("--fps-target", type=float, default=15.0,
                         help="Hedef işleme hızı (FPS); tahmin özetinde processing_fps varsa kontrol edilir")
+    parser.add_argument("--output-json", default=None, help="Karşılaştırma sonucunu JSON olarak kaydet")
+    parser.add_argument("--strict", action="store_true",
+                        help="Ölçülebilen bir hedef tutmazsa 1 koduyla çık (CI için)")
     args = parser.parse_args()
+    if not 0.0 < args.target <= 1.0:
+        parser.error("--target 0'dan büyük ve en fazla 1 olmalı")
+    if args.fps_target <= 0:
+        parser.error("--fps-target pozitif olmalı")
 
     with open(args.pred, encoding="utf-8") as f:
         pred = json.load(f)
@@ -119,6 +145,16 @@ def main() -> None:
     if speed is not None:
         status = "TUTTU" if speed["met"] else "TUTMADI"
         print(f"İşleme hızı: {speed['fps']:.1f} FPS, hedef (>= {speed['target']:.0f} FPS): {status}")
+
+    outcome = target_status(result, args.target, speed)
+    if args.output_json:
+        report = dict(result, fps=speed, target=args.target, **outcome)
+        with open(args.output_json, "w", encoding="utf-8") as f:
+            json.dump(report, f, indent=2, ensure_ascii=False)
+        print(f"Sonuç kaydedildi: {args.output_json}")
+    if args.strict and outcome["failed"]:
+        print(f"Tutmayan hedefler: {', '.join(outcome['failed'])}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from evaluate_counts import compare_counts, count_accuracy, fps_status  # noqa: E402
+from evaluate_counts import compare_counts, count_accuracy, fps_status, target_status  # noqa: E402
 
 
 def test_count_accuracy_basic_cases():
@@ -101,3 +101,42 @@ def test_cli_prints_fps_status(tmp_path):
         capture_output=True, text=True, check=True,
     ).stdout
     assert "12.0 FPS" in out and ">= 10 FPS): TUTTU" in out
+
+
+def test_target_status_reports_failed_and_unmeasurable_targets():
+    result = compare_counts({"total": 8}, {"total": 10})
+    out = target_status(result, 0.9, {"fps": 20.0, "target": 15.0, "met": True})
+    assert out == {"targets": {"count_accuracy": False, "fps": True}, "failed": ["count_accuracy"]}
+    unmeasured = target_status(compare_counts({"total": 3}, {"total": 0}), 0.9, None)
+    assert unmeasured == {"targets": {"count_accuracy": None, "fps": None}, "failed": []}
+
+
+def _run_cli(tmp_path, pred, gt, *extra):
+    p, g = tmp_path / "pred.json", tmp_path / "gt.json"
+    p.write_text(json.dumps(pred), encoding="utf-8")
+    g.write_text(json.dumps(gt), encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, os.path.join(ROOT, "evaluate_counts.py"), "--pred", str(p), "--gt", str(g), *extra],
+        capture_output=True, text=True,
+    )
+
+
+def test_cli_strict_exits_nonzero_and_writes_json(tmp_path):
+    out = tmp_path / "eval.json"
+    proc = _run_cli(tmp_path, {"total": 8, "processing_fps": 30}, {"total": 10},
+                    "--strict", "--output-json", str(out))
+    assert proc.returncode == 1
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["failed"] == ["count_accuracy"]
+    assert report["fps"]["met"] is True
+    assert report["total"]["accuracy"] == pytest.approx(0.8)
+
+
+def test_cli_strict_passes_when_targets_met(tmp_path):
+    proc = _run_cli(tmp_path, {"total": 10}, {"total": 10}, "--strict")
+    assert proc.returncode == 0
+
+
+def test_cli_rejects_invalid_targets(tmp_path):
+    assert _run_cli(tmp_path, {"total": 1}, {"total": 1}, "--target", "90").returncode == 2
+    assert _run_cli(tmp_path, {"total": 1}, {"total": 1}, "--fps-target", "0").returncode == 2
