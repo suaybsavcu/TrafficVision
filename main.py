@@ -8,6 +8,7 @@ Kullanım:
 import argparse
 import json
 import time
+from pathlib import Path
 
 import cv2
 
@@ -31,6 +32,13 @@ def processing_stats(frames: int, elapsed_seconds: float) -> dict:
     elapsed = max(0.0, float(elapsed_seconds))
     fps = round(frames / elapsed, 2) if frames > 0 and elapsed > 0 else None
     return {"elapsed_seconds": round(elapsed, 2), "processing_fps": fps}
+
+
+def write_summary(path: str, summary: dict) -> None:
+    """Özeti JSON olarak yazar; klasör yoksa oluşturur (uzun bir analizin sonucu kaybolmasın)."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -171,8 +179,7 @@ def main(argv=None):
                        model=args.model, conf=args.conf, **processing_stats(frame_idx, elapsed))
         if speeding is not None:
             summary["speeding"] = speeding.summary()
-        with open(args.summary_json, "w", encoding="utf-8") as f:
-            json.dump(summary, f, indent=2, ensure_ascii=False)
+        write_summary(args.summary_json, summary)
         print(f"Özet kaydedildi: {args.summary_json}")
 
 
