@@ -113,58 +113,62 @@ def main(argv=None):
     frame_idx = 0
     start_time = time.time()
 
-    while True:
-        ret, frame = cap.read()
-        if not ret:
-            break
-
-        detections = detector.detect(frame)
-        tracked = tracker.update(detections)
-
-        frame_time = frame_idx / video_fps if use_video_time else None
-        for obj_id, data in tracked.items():
-            speed_estimator.update(obj_id, data["centroid"], timestamp=frame_time)
-
-        new_crossings = counter.update(tracked)
-
-        if new_crossings > 0:
-            # counted_ids bir set olduğu için sırasızdır; bu karede geçen araçları
-            # (ve sınıflarını) doğrudan sayaçtan al.
-            for obj_id, vehicle_class, direction in counter.last_crossings:
-                # Hız geçmişi yetersizse NULL kaydet; 0.0 ortalama hızı aşağı çeker.
-                speed = speed_estimator.speed_or_none(obj_id)
-                record_crossing(conn, time.time(), vehicle_class, speed, direction=direction)
-                if speeding is not None and speeding.add(speed):
-                    print(f"Hız ihlali: ID{obj_id} {vehicle_class} {speed} km/h > {args.speed_limit} km/h")
-            conn.commit()
-
-        # Takipten tamamen düşen araçların hız geçmişini ve sayaç durumunu temizle (bellek sızıntısını önler).
-        # Birkaç kare kaybolan ama hâlâ takipte olan araçların geçmişi korunur.
-        speed_estimator.cleanup(active_ids=tracker.objects.keys())
-        counter.cleanup(active_ids=tracker.objects.keys())
-
-        if args.show:
-            cv2.line(frame, (0, line_y), (frame.shape[1], line_y), (0, 255, 0), 2)
-            for obj_id, data in tracked.items():
-                x1, y1, x2, y2 = map(int, data["bbox"])
-                speed = speed_estimator.estimate_speed_kmh(obj_id)
-                over = speeding is not None and speed > speeding.limit_kmh
-                cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 255) if over else (255, 0, 0), 2)
-                cv2.putText(frame, f"ID{obj_id} {speed}km/h", (x1, y1 - 10),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
-            cv2.putText(frame, f"Toplam: {counter.total_count}", (20, 40),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-            dirs = counter.count_by_direction
-            cv2.putText(frame, f"Asagi: {dirs['down']}  Yukari: {dirs['up']}", (20, 75),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
-            cv2.imshow("TrafficVision", frame)
-            if cv2.waitKey(1) & 0xFF == ord("q"):
+    try:
+        while True:
+            ret, frame = cap.read()
+            if not ret:
                 break
 
-        frame_idx += 1
-        if frame_idx % 100 == 0:
-            fps = frame_idx / (time.time() - start_time)
-            print(f"Kare {frame_idx} - FPS: {fps:.1f} - Toplam sayım: {counter.summary()}")
+            detections = detector.detect(frame)
+            tracked = tracker.update(detections)
+
+            frame_time = frame_idx / video_fps if use_video_time else None
+            for obj_id, data in tracked.items():
+                speed_estimator.update(obj_id, data["centroid"], timestamp=frame_time)
+
+            new_crossings = counter.update(tracked)
+
+            if new_crossings > 0:
+                # counted_ids bir set olduğu için sırasızdır; bu karede geçen araçları
+                # (ve sınıflarını) doğrudan sayaçtan al.
+                for obj_id, vehicle_class, direction in counter.last_crossings:
+                    # Hız geçmişi yetersizse NULL kaydet; 0.0 ortalama hızı aşağı çeker.
+                    speed = speed_estimator.speed_or_none(obj_id)
+                    record_crossing(conn, time.time(), vehicle_class, speed, direction=direction)
+                    if speeding is not None and speeding.add(speed):
+                        print(f"Hız ihlali: ID{obj_id} {vehicle_class} {speed} km/h > {args.speed_limit} km/h")
+                conn.commit()
+
+            # Takipten tamamen düşen araçların hız geçmişini ve sayaç durumunu temizle (bellek sızıntısını önler).
+            # Birkaç kare kaybolan ama hâlâ takipte olan araçların geçmişi korunur.
+            speed_estimator.cleanup(active_ids=tracker.objects.keys())
+            counter.cleanup(active_ids=tracker.objects.keys())
+
+            if args.show:
+                cv2.line(frame, (0, line_y), (frame.shape[1], line_y), (0, 255, 0), 2)
+                for obj_id, data in tracked.items():
+                    x1, y1, x2, y2 = map(int, data["bbox"])
+                    speed = speed_estimator.estimate_speed_kmh(obj_id)
+                    over = speeding is not None and speed > speeding.limit_kmh
+                    cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 255) if over else (255, 0, 0), 2)
+                    cv2.putText(frame, f"ID{obj_id} {speed}km/h", (x1, y1 - 10),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
+                cv2.putText(frame, f"Toplam: {counter.total_count}", (20, 40),
+                            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+                dirs = counter.count_by_direction
+                cv2.putText(frame, f"Asagi: {dirs['down']}  Yukari: {dirs['up']}", (20, 75),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+                cv2.imshow("TrafficVision", frame)
+                if cv2.waitKey(1) & 0xFF == ord("q"):
+                    break
+
+            frame_idx += 1
+            if frame_idx % 100 == 0:
+                fps = frame_idx / (time.time() - start_time)
+                print(f"Kare {frame_idx} - FPS: {fps:.1f} - Toplam sayım: {counter.summary()}")
+    except KeyboardInterrupt:
+        # Canlı kamerada durdurmanın tek yolu Ctrl+C; o ana kadarki sayım ve özet kaybolmasın.
+        print("Durduruldu, özet yazılıyor.")
 
     elapsed = time.time() - start_time
     cap.release()

@@ -54,3 +54,8 @@ def test_summary_is_written_into_a_new_folder(run):
     summary = run([FRAME] * 3)
     assert summary["frames"] == 3
     assert summary["total"] == 1 and summary["by_direction"] == {"down": 1, "up": 0}
+
+
+def test_ctrl_c_still_writes_the_summary(run):
+    summary = run([FRAME, FRAME, KeyboardInterrupt()])
+    assert summary["frames"] == 2 and summary["total"] == 1
