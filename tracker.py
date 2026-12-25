@@ -60,14 +60,19 @@ class CentroidTracker:
                 axis=2,
             )
 
-            rows = D.min(axis=1).argsort()
-            cols = D.argmin(axis=1)[rows]
+            # Açgözlü (greedy) eşleştirme: tüm (nesne, tespit) çiftleri mesafeye göre
+            # sıralanır ve en yakın boş çift önce eşlenir. Yalnızca her nesnenin en
+            # yakın tespitine bakmak, o tespit başka nesneye verildiğinde nesneyi
+            # eşleşmesiz bırakır ve ikinci en yakın tespiti yeni ID olarak kaydeder
+            # (yakın araçlarda ID değişimi -> çizgi geçişi kaçırılır).
+            flat_order = np.argsort(D, axis=None, kind="stable")
+            rows, cols = np.unravel_index(flat_order, D.shape)
 
             used_rows, used_cols = set(), set()
-            for row, col in zip(rows, cols):
-                if row in used_rows or col in used_cols:
-                    continue
+            for row, col in zip(rows.tolist(), cols.tolist()):
                 if D[row, col] > self.max_distance:
+                    break
+                if row in used_rows or col in used_cols:
                     continue
                 object_id = object_ids[row]
                 self.objects[object_id] = input_centroids[col]

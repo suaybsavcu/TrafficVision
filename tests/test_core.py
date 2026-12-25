@@ -103,6 +103,27 @@ def test_tracker_returns_bbox_and_class_of_matched_detection():
     assert tracked[1]["class"] == "bus" and tracked[1]["bbox"] == _det(310, 100)["bbox"]
 
 
+def test_tracker_matches_close_vehicles_without_id_switch():
+    # A (x=100) ve B (x=125) yan yana; ikisinin de en yakın tespiti x=112.
+    # A onu alınca B, ikinci en yakın tespite (x=140, 15 px) eşlenmeli;
+    # yeni bir ID (2) açılmamalı.
+    tracker = CentroidTracker(max_distance=50)
+    tracker.update([_det(100, 100), _det(125, 100)])
+    tracked = tracker.update([_det(112, 100), _det(140, 100)])
+    assert set(tracked) == {0, 1}
+    assert tracked[0]["centroid"] == (112.0, 100.0)
+    assert tracked[1]["centroid"] == (140.0, 100.0)
+    assert tracker.next_id == 2
+
+
+def test_tracker_ignores_pairs_beyond_max_distance():
+    tracker = CentroidTracker(max_distance=20)
+    tracker.update([_det(100, 100)])
+    tracked = tracker.update([_det(150, 100)])
+    assert set(tracked) == {1}
+    assert tracker.disappeared[0] == 1
+
+
 def test_counter_counts_each_object_once_per_crossing():
     counter = LineCounter(line_y=100)
     assert counter.update({1: {"centroid": (50, 90), "class": "car"}}) == 0
