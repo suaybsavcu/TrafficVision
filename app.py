@@ -11,6 +11,7 @@ import plotly.express as px
 import streamlit as st
 
 from storage import resolve_db_path
+from timeutil import local_datetimes
 
 DB_PATH = resolve_db_path()
 
@@ -25,7 +26,7 @@ def load_data() -> pd.DataFrame:
     df = pd.read_sql_query("SELECT * FROM counts", conn)
     conn.close()
     if not df.empty:
-        df["datetime"] = pd.to_datetime(df["timestamp"], unit="s")
+        df["datetime"] = local_datetimes(df["timestamp"])
         df["hour"] = df["datetime"].dt.hour
     return df
 
