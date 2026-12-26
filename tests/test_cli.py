@@ -33,6 +33,8 @@ def test_model_and_conf_are_configurable():
     ["--calibrate", "0,0,0,0,3.5"],
     ["--speed-limit", "0"],
     ["--speed-limit", "-30"],
+    ["--max-distance", "0"],
+    ["--max-disappeared", "-1"],
 ])
 def test_invalid_arguments_exit_with_error(argv, capsys):
     with pytest.raises(SystemExit) as exc:
@@ -65,3 +67,16 @@ def test_processing_stats_reports_mean_fps():
 def test_processing_stats_is_none_without_frames_or_time():
     assert main.processing_stats(0, 5.0)["processing_fps"] is None
     assert main.processing_stats(10, 0.0)["processing_fps"] is None
+
+
+def test_tracker_parameters_default_to_tracker_defaults_and_are_configurable():
+    from tracker import CentroidTracker
+
+    defaults = main.parse_args([])
+    tracker = CentroidTracker()
+    assert defaults.max_distance == pytest.approx(tracker.max_distance)
+    assert defaults.max_disappeared == tracker.max_disappeared
+
+    args = main.parse_args(["--max-distance", "150", "--max-disappeared", "25"])
+    assert args.max_distance == pytest.approx(150.0)
+    assert args.max_disappeared == 25

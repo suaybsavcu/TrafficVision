@@ -4,6 +4,7 @@ Kullanım:
     python main.py --source videos/kavsak_ornek.mp4 --line-position 0.6
     python main.py --source videos/kavsak_ornek.mp4 --model yolov8s.pt --conf 0.3
     python main.py --source videos/kavsak_ornek.mp4 --speed-limit 50
+    python main.py --source videos/kavsak_1080p.mp4 --max-distance 150 --max-disappeared 25
 """
 import argparse
 import json
@@ -21,6 +22,8 @@ from storage import ENV_VAR, init_db, record_crossing, resolve_db_path
 
 DEFAULT_MODEL = "yolov8n.pt"
 DEFAULT_CONF = 0.4
+DEFAULT_MAX_DISTANCE = 80.0
+DEFAULT_MAX_DISAPPEARED = 15
 
 
 def processing_stats(frames: int, elapsed_seconds: float) -> dict:
@@ -50,6 +53,12 @@ def build_parser() -> argparse.ArgumentParser:
                              f"(varsayılan: {DEFAULT_MODEL})")
     parser.add_argument("--conf", type=float, default=DEFAULT_CONF,
                         help=f"En düşük tespit güveni, 0-1 (varsayılan: {DEFAULT_CONF})")
+    parser.add_argument("--max-distance", type=float, default=DEFAULT_MAX_DISTANCE, metavar="PIKSEL",
+                        help="Takipte bir aracın kareler arasında eşleşebileceği en büyük merkez mesafesi; "
+                             f"yüksek çözünürlüklü ya da hızlı trafikte artırın (varsayılan: {DEFAULT_MAX_DISTANCE:g})")
+    parser.add_argument("--max-disappeared", type=int, default=DEFAULT_MAX_DISAPPEARED, metavar="KARE",
+                        help="Tespit edilemeyen bir aracın takipten düşmeden önce bekleyeceği kare sayısı "
+                             f"(varsayılan: {DEFAULT_MAX_DISAPPEARED})")
     parser.add_argument("--meters-per-pixel", type=float, default=0.05)
     parser.add_argument("--calibrate", type=str, default=None, metavar="x1,y1,x2,y2,metre",
                         help="İki piksel noktası ve aralarındaki gerçek mesafe (m); "
@@ -73,6 +82,10 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--line-position 0 ile 1 arasında olmalı (kare yüksekliğine oran)")
     if not 0.0 < args.conf <= 1.0:
         parser.error("--conf 0 ile 1 arasında olmalı")
+    if args.max_distance <= 0:
+        parser.error("--max-distance pozitif olmalı (piksel)")
+    if args.max_disappeared < 0:
+        parser.error("--max-disappeared negatif olamaz")
     if args.meters_per_pixel <= 0:
         parser.error("--meters-per-pixel pozitif olmalı")
     if args.speed_limit is not None and args.speed_limit <= 0:
@@ -101,7 +114,7 @@ def main(argv=None):
     line_y = int(frame_height * args.line_position)
 
     detector = VehicleDetector(model_path=args.model, conf=args.conf)
-    tracker = CentroidTracker()
+    tracker = CentroidTracker(max_disappeared=args.max_disappeared, max_distance=args.max_distance)
     speed_estimator = SpeedEstimator(meters_per_pixel=args.meters_per_pixel)
     counter = LineCounter(line_y=line_y)
     speeding = SpeedingTracker(args.speed_limit) if args.speed_limit else None
@@ -180,7 +193,9 @@ def main(argv=None):
 
     if args.summary_json:
         summary = dict(counter.summary(include_direction=True), frames=frame_idx, source=args.source,
-                       model=args.model, conf=args.conf, **processing_stats(frame_idx, elapsed))
+                       model=args.model, conf=args.conf,
+                       tracker={"max_distance": args.max_distance, "max_disappeared": args.max_disappeared},
+                       **processing_stats(frame_idx, elapsed))
         if speeding is not None:
             summary["speeding"] = speeding.summary()
         write_summary(args.summary_json, summary)
