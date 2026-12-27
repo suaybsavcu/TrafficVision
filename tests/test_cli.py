@@ -35,6 +35,8 @@ def test_model_and_conf_are_configurable():
     ["--speed-limit", "-30"],
     ["--max-distance", "0"],
     ["--max-disappeared", "-1"],
+    ["--max-frames", "0"],
+    ["--max-frames", "-5"],
 ])
 def test_invalid_arguments_exit_with_error(argv, capsys):
     with pytest.raises(SystemExit) as exc:

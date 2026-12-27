@@ -5,6 +5,7 @@ Kullanım:
     python main.py --source videos/kavsak_ornek.mp4 --model yolov8s.pt --conf 0.3
     python main.py --source videos/kavsak_ornek.mp4 --speed-limit 50
     python main.py --source videos/kavsak_1080p.mp4 --max-distance 150 --max-disappeared 25
+    python main.py --source videos/kavsak_ornek.mp4 --max-frames 300 --summary-json deneme.json
 """
 import argparse
 import json
@@ -66,6 +67,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--speed-limit", type=float, default=None, metavar="KMH",
                         help="Hız sınırı (km/h); verilirse sınırı aşan geçişler sayılır, "
                              "ekranda kırmızı çizilir ve özete 'speeding' olarak yazılır")
+    parser.add_argument("--max-frames", type=int, default=None, metavar="N",
+                        help="İlk N kareden sonra dur (hızlı deney / --model ve --conf karşılaştırması); "
+                             "varsayılan: videonun tamamı")
     parser.add_argument("--show", action="store_true", help="Görüntüyü ekranda göster")
     parser.add_argument("--summary-json", type=str, default=None,
                         help="Sayım özetini JSON olarak kaydet (evaluate_counts.py ile kullanılır)")
@@ -86,6 +90,8 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--max-distance pozitif olmalı (piksel)")
     if args.max_disappeared < 0:
         parser.error("--max-disappeared negatif olamaz")
+    if args.max_frames is not None and args.max_frames <= 0:
+        parser.error("--max-frames pozitif olmalı")
     if args.meters_per_pixel <= 0:
         parser.error("--meters-per-pixel pozitif olmalı")
     if args.speed_limit is not None and args.speed_limit <= 0:
@@ -127,7 +133,7 @@ def main(argv=None):
     start_time = time.time()
 
     try:
-        while True:
+        while args.max_frames is None or frame_idx < args.max_frames:
             ret, frame = cap.read()
             if not ret:
                 break
@@ -193,7 +199,7 @@ def main(argv=None):
 
     if args.summary_json:
         summary = dict(counter.summary(include_direction=True), frames=frame_idx, source=args.source,
-                       model=args.model, conf=args.conf,
+                       model=args.model, conf=args.conf, max_frames=args.max_frames,
                        tracker={"max_distance": args.max_distance, "max_disappeared": args.max_disappeared},
                        **processing_stats(frame_idx, elapsed))
         if speeding is not None:

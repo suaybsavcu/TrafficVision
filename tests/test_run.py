@@ -59,3 +59,13 @@ def test_summary_is_written_into_a_new_folder(run):
 def test_ctrl_c_still_writes_the_summary(run):
     summary = run([FRAME, FRAME, KeyboardInterrupt()])
     assert summary["frames"] == 2 and summary["total"] == 1
+
+
+def test_max_frames_stops_early_and_is_recorded(run):
+    summary = run([FRAME] * 10, "--max-frames", "4")
+    assert summary["frames"] == 4 and summary["max_frames"] == 4
+
+
+def test_without_max_frames_the_whole_video_is_processed(run):
+    summary = run([FRAME] * 5)
+    assert summary["frames"] == 5 and summary["max_frames"] is None

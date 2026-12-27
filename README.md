@@ -55,6 +55,9 @@ python main.py --source videos/kavsak_ornek.mp4 --calibrate 100,200,170,200,3.5 
 # (varsayılan: --max-distance 80 piksel, --max-disappeared 15 kare)
 python main.py --source videos/kavsak_1080p.mp4 --max-distance 150 --max-disappeared 25 --summary-json pred.json
 
+# Hızlı deney: yalnızca ilk 300 kareyi işle (ör. --model / --conf ayarlarını kısa sürede karşılaştırmak için)
+python main.py --source videos/kavsak_ornek.mp4 --max-frames 300 --summary-json deneme.json
+
 # Sayım özetini JSON olarak kaydet ve manuel sayımla karşılaştır
 python main.py --source videos/kavsak_ornek.mp4 --summary-json pred.json
 python evaluate_counts.py --pred pred.json --gt manuel_sayim.json
@@ -77,11 +80,11 @@ Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyas
 
 `manuel_sayim.json` biçimi: `{"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}`
 
-`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Sonuçların hangi ayarla üretildiği bilinsin diye `frames`, `source`, `model`, `conf` ve takip ayarları (`tracker`: `max_distance`, `max_disappeared`) alanları, işleme süresi için de `elapsed_seconds` ve ortalama `processing_fps` (işlenen kare / geçen süre) yazılır; böylece farklı `--model` / `--conf` ayarları aynı manuel sayımla `evaluate_counts.py` üzerinden karşılaştırılabilir. Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır. Tahmin özetinde `processing_fps` varsa `evaluate_counts.py` işleme hızını `--fps-target` (varsayılan 15) ile karşılaştırıp `TUTTU` / `TUTMADI` yazar. `--output-json` tabloyu, FPS durumunu ve `targets` / `failed` alanlarını JSON'a yazar; `--strict` ölçülebilen bir hedef (sayım doğruluğu ya da FPS) tutmadığında betiği 1 koduyla bitirir. `--target` (0, 1] aralığı dışında ya da `--fps-target` pozitif değilse hata verir.
+`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Sonuçların hangi ayarla üretildiği bilinsin diye `frames`, `source`, `model`, `conf`, `max_frames` (verilmediyse `null`) ve takip ayarları (`tracker`: `max_distance`, `max_disappeared`) alanları, işleme süresi için de `elapsed_seconds` ve ortalama `processing_fps` (işlenen kare / geçen süre) yazılır; böylece farklı `--model` / `--conf` ayarları aynı manuel sayımla `evaluate_counts.py` üzerinden karşılaştırılabilir. Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır. Tahmin özetinde `processing_fps` varsa `evaluate_counts.py` işleme hızını `--fps-target` (varsayılan 15) ile karşılaştırıp `TUTTU` / `TUTMADI` yazar. `--output-json` tabloyu, FPS durumunu ve `targets` / `failed` alanlarını JSON'a yazar; `--strict` ölçülebilen bir hedef (sayım doğruluğu ya da FPS) tutmadığında betiği 1 koduyla bitirir. `--target` (0, 1] aralığı dışında ya da `--fps-target` pozitif değilse hata verir.
 
 `--speed-limit` verilirse özet JSON'a `"speeding"` alanı eklenir: `limit_kmh`, `violations` (sınırı aşan geçiş), `measured` / `unmeasured` (hızı ölçülebilen / ölçülemeyen geçiş), `violation_rate` (ihlal / ölçülen) ve `max_speed_kmh`. Hızı ölçülemeyen geçişler ihlal sayılmaz. Hız tahmini yaklaşık olduğu için (bkz. kalibrasyon) bu değerler ceza amaçlı değil, analiz amaçlıdır.
 
-Geçersiz argümanlar (`--line-position` 0-1 dışında, `--conf` 0-1 dışında, pozitif olmayan `--meters-per-pixel` ya da `--speed-limit`) video açılmadan hata mesajıyla reddedilir.
+Geçersiz argümanlar (`--line-position` 0-1 dışında, `--conf` 0-1 dışında, pozitif olmayan `--meters-per-pixel`, `--speed-limit` ya da `--max-frames`) video açılmadan hata mesajıyla reddedilir.
 
 > Hız tahmini, video dosyalarında kare zamanını (`kare_no / FPS`) kullanır; böylece işleme hızı gerçek zamandan yavaş olsa bile km/s değeri doğru ölçeklenir. Canlı kamerada duvar saati kullanılır. Çizgiyi geçtiğinde henüz en az iki zamanlı konumu olmayan araçların hızı `0` yerine boş (NULL) kaydedilir; dashboard ortalama/maks. hızı yalnızca ölçülen hızlardan hesaplar ve hızı ölçülemeyen geçiş sayısını ayrıca gösterir.
 
