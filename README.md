@@ -58,6 +58,9 @@ python main.py --source videos/kavsak_1080p.mp4 --max-distance 150 --max-disappe
 # Hızlı deney: yalnızca ilk 300 kareyi işle (ör. --model / --conf ayarlarını kısa sürede karşılaştırmak için)
 python main.py --source videos/kavsak_ornek.mp4 --max-frames 300 --summary-json deneme.json
 
+# İşaretlenmiş videoyu kaydet (kutular, ID, hız, sayım çizgisi ve sayaçlar; --show gerekmez)
+python main.py --source videos/kavsak_ornek.mp4 --save-video ciktilar/kavsak_isaretli.mp4
+
 # Sayım özetini JSON olarak kaydet ve manuel sayımla karşılaştır
 python main.py --source videos/kavsak_ornek.mp4 --summary-json pred.json
 python evaluate_counts.py --pred pred.json --gt manuel_sayim.json

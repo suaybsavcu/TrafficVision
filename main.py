@@ -6,6 +6,7 @@ Kullanım:
     python main.py --source videos/kavsak_ornek.mp4 --speed-limit 50
     python main.py --source videos/kavsak_1080p.mp4 --max-distance 150 --max-disappeared 25
     python main.py --source videos/kavsak_ornek.mp4 --max-frames 300 --summary-json deneme.json
+    python main.py --source videos/kavsak_ornek.mp4 --save-video ciktilar/kavsak_isaretli.mp4
 """
 import argparse
 import json
@@ -45,6 +46,41 @@ def write_summary(path: str, summary: dict) -> None:
     target.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def draw_overlay(frame, tracked: dict, counter: LineCounter, speed_estimator: SpeedEstimator,
+                 speeding, line_y: int) -> None:
+    """Sayım çizgisini, araç kutularını (ID + hız) ve sayaçları kareye çizer (yerinde değiştirir).
+
+    Hız sınırını aşan araçlar kırmızı, diğerleri mavi kutuyla çizilir.
+    """
+    cv2.line(frame, (0, line_y), (frame.shape[1], line_y), (0, 255, 0), 2)
+    for obj_id, data in tracked.items():
+        x1, y1, x2, y2 = map(int, data["bbox"])
+        speed = speed_estimator.estimate_speed_kmh(obj_id)
+        over = speeding is not None and speed > speeding.limit_kmh
+        cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 255) if over else (255, 0, 0), 2)
+        cv2.putText(frame, f"ID{obj_id} {speed}km/h", (x1, y1 - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
+    cv2.putText(frame, f"Toplam: {counter.total_count}", (20, 40),
+                cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+    dirs = counter.count_by_direction
+    cv2.putText(frame, f"Asagi: {dirs['down']}  Yukari: {dirs['up']}", (20, 75),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+
+
+def open_video_writer(path: str, fps: float, width: int, height: int):
+    """İşaretlenmiş kareler için mp4 yazıcı açar; klasör yoksa oluşturur.
+
+    Canlı kamerada FPS bilinmediği için (0) 25 FPS varsayılır.
+    """
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    writer = cv2.VideoWriter(str(target), cv2.VideoWriter_fourcc(*"mp4v"), fps if fps and fps > 0 else 25.0,
+                             (width, height))
+    if not writer.isOpened():
+        raise RuntimeError(f"Çıktı videosu yazılamıyor: {path}")
+    return writer
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="TrafficVision: araç sayımı, yön ve hız tahmini")
     parser.add_argument("--source", type=str, default="0", help="Video dosyası ya da kamera index'i")
@@ -71,6 +107,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help="İlk N kareden sonra dur (hızlı deney / --model ve --conf karşılaştırması); "
                              "varsayılan: videonun tamamı")
     parser.add_argument("--show", action="store_true", help="Görüntüyü ekranda göster")
+    parser.add_argument("--save-video", type=str, default=None, metavar="CIKTI.mp4",
+                        help="Kutular, sayım çizgisi ve sayaçlar çizilmiş videoyu kaydet (demo / hata analizi için)")
     parser.add_argument("--summary-json", type=str, default=None,
                         help="Sayım özetini JSON olarak kaydet (evaluate_counts.py ile kullanılır)")
     parser.add_argument("--db", type=str, default=None,
@@ -129,6 +167,11 @@ def main(argv=None):
     conn = init_db(db_path)
     print(f"Sayım kayıtları: {db_path}")
 
+    writer = None
+    if args.save_video:
+        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+        writer = open_video_writer(args.save_video, video_fps, width, frame_height)
+
     frame_idx = 0
     start_time = time.time()
 
@@ -163,20 +206,11 @@ def main(argv=None):
             speed_estimator.cleanup(active_ids=tracker.objects.keys())
             counter.cleanup(active_ids=tracker.objects.keys())
 
+            if args.show or writer is not None:
+                draw_overlay(frame, tracked, counter, speed_estimator, speeding, line_y)
+            if writer is not None:
+                writer.write(frame)
             if args.show:
-                cv2.line(frame, (0, line_y), (frame.shape[1], line_y), (0, 255, 0), 2)
-                for obj_id, data in tracked.items():
-                    x1, y1, x2, y2 = map(int, data["bbox"])
-                    speed = speed_estimator.estimate_speed_kmh(obj_id)
-                    over = speeding is not None and speed > speeding.limit_kmh
-                    cv2.rectangle(frame, (x1, y1), (x2, y2), (0, 0, 255) if over else (255, 0, 0), 2)
-                    cv2.putText(frame, f"ID{obj_id} {speed}km/h", (x1, y1 - 10),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
-                cv2.putText(frame, f"Toplam: {counter.total_count}", (20, 40),
-                            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-                dirs = counter.count_by_direction
-                cv2.putText(frame, f"Asagi: {dirs['down']}  Yukari: {dirs['up']}", (20, 75),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
                 cv2.imshow("TrafficVision", frame)
                 if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
@@ -191,6 +225,9 @@ def main(argv=None):
 
     elapsed = time.time() - start_time
     cap.release()
+    if writer is not None:
+        writer.release()
+        print(f"İşaretlenmiş video kaydedildi: {args.save_video}")
     conn.close()
     cv2.destroyAllWindows()
     print("Bitti. Özet:", counter.summary(include_direction=True))

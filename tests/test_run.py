@@ -10,6 +10,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import main  # noqa: E402
 
+REAL_CAPTURE = main.cv2.VideoCapture  # the fixture replaces it; keep the real one to read the saved video
+
 
 @pytest.fixture
 def run(monkeypatch, tmp_path):
@@ -69,3 +71,21 @@ def test_max_frames_stops_early_and_is_recorded(run):
 def test_without_max_frames_the_whole_video_is_processed(run):
     summary = run([FRAME] * 5)
     assert summary["frames"] == 5 and summary["max_frames"] is None
+
+
+def test_save_video_writes_every_processed_frame(run, tmp_path):
+    out = tmp_path / "videolar" / "isaretli.mp4"
+    run([FRAME] * 5, "--save-video", str(out))
+    cap = REAL_CAPTURE(str(out))
+    frames = 0
+    while cap.read()[0]:
+        frames += 1
+    cap.release()
+    assert frames == 5
+
+
+def test_draw_overlay_marks_the_count_line():
+    frame = np.zeros((100, 100, 3), np.uint8)
+    counter = main.LineCounter(line_y=60)
+    main.draw_overlay(frame, {}, counter, main.SpeedEstimator(meters_per_pixel=0.05), None, line_y=60)
+    assert (frame[60, 50] == (0, 255, 0)).all()
