@@ -89,3 +89,19 @@ def test_draw_overlay_marks_the_count_line():
     counter = main.LineCounter(line_y=60)
     main.draw_overlay(frame, {}, counter, main.SpeedEstimator(meters_per_pixel=0.05), None, line_y=60)
     assert (frame[60, 50] == (0, 255, 0)).all()
+
+
+def test_summary_reports_video_seconds_and_hourly_flow(run):
+    # Fake capture reports 100 FPS: 3 frames = 0.03 s of video with 1 crossing.
+    summary = run([FRAME] * 3)
+    assert summary["video_seconds"] == 0.03
+    assert summary["flow_per_hour"] == 120000.0
+
+
+def test_traffic_flow_scales_to_vehicles_per_hour():
+    assert main.traffic_flow(25, 30 * 60 * 5, 30.0) == {"video_seconds": 300.0, "flow_per_hour": 300.0}
+
+
+def test_traffic_flow_is_unknown_without_video_fps_or_frames():
+    assert main.traffic_flow(5, 100, 0.0) == {"video_seconds": None, "flow_per_hour": None}
+    assert main.traffic_flow(0, 0, 30.0) == {"video_seconds": None, "flow_per_hour": None}

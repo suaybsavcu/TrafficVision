@@ -39,6 +39,19 @@ def processing_stats(frames: int, elapsed_seconds: float) -> dict:
     return {"elapsed_seconds": round(elapsed, 2), "processing_fps": fps}
 
 
+def traffic_flow(total: int, frames: int, video_fps: float) -> dict:
+    """Video süresini ve saatlik trafik akışını (araç/saat) döndürür.
+
+    Süre işleme hızından değil kare zamanından (``kare / FPS``) hesaplanır, böylece
+    yavaş bir bilgisayarda da akış doğru ölçeklenir. FPS bilinmiyorsa (canlı kamera)
+    ya da hiç kare işlenmediyse ikisi de None olur.
+    """
+    if not video_fps or video_fps <= 0 or frames <= 0:
+        return {"video_seconds": None, "flow_per_hour": None}
+    seconds = frames / video_fps
+    return {"video_seconds": round(seconds, 2), "flow_per_hour": round(total / seconds * 3600, 1)}
+
+
 def write_summary(path: str, summary: dict) -> None:
     """Özeti JSON olarak yazar; klasör yoksa oluşturur (uzun bir analizin sonucu kaybolmasın)."""
     target = Path(path)
@@ -238,7 +251,8 @@ def main(argv=None):
         summary = dict(counter.summary(include_direction=True), frames=frame_idx, source=args.source,
                        model=args.model, conf=args.conf, max_frames=args.max_frames,
                        tracker={"max_distance": args.max_distance, "max_disappeared": args.max_disappeared},
-                       **processing_stats(frame_idx, elapsed))
+                       **processing_stats(frame_idx, elapsed),
+                       **traffic_flow(counter.total_count, frame_idx, video_fps if use_video_time else 0.0))
         if speeding is not None:
             summary["speeding"] = speeding.summary()
         write_summary(args.summary_json, summary)
