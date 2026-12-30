@@ -7,6 +7,7 @@ Kullanım:
     python main.py --source videos/kavsak_1080p.mp4 --max-distance 150 --max-disappeared 25
     python main.py --source videos/kavsak_ornek.mp4 --max-frames 300 --summary-json deneme.json
     python main.py --source videos/kavsak_ornek.mp4 --save-video ciktilar/kavsak_isaretli.mp4
+    python main.py --source videos/kavsak_ornek.mp4 --classes bus,truck
 """
 import argparse
 import json
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import cv2
 
-from detector import VehicleDetector
+from detector import VEHICLE_CLASSES, VehicleDetector, parse_classes
 from tracker import CentroidTracker
 from speed_estimator import SpeedEstimator, SpeedingTracker, parse_calibration
 from counter import LineCounter
@@ -103,6 +104,9 @@ def build_parser() -> argparse.ArgumentParser:
                              f"(varsayılan: {DEFAULT_MODEL})")
     parser.add_argument("--conf", type=float, default=DEFAULT_CONF,
                         help=f"En düşük tespit güveni, 0-1 (varsayılan: {DEFAULT_CONF})")
+    parser.add_argument("--classes", type=str, default=None, metavar="car,truck",
+                        help="Yalnızca bu araç sınıflarını tespit et ve say "
+                             f"(virgülle; seçenekler: {', '.join(VEHICLE_CLASSES.values())}; varsayılan: hepsi)")
     parser.add_argument("--max-distance", type=float, default=DEFAULT_MAX_DISTANCE, metavar="PIKSEL",
                         help="Takipte bir aracın kareler arasında eşleşebileceği en büyük merkez mesafesi; "
                              f"yüksek çözünürlüklü ya da hızlı trafikte artırın (varsayılan: {DEFAULT_MAX_DISTANCE:g})")
@@ -137,6 +141,12 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--line-position 0 ile 1 arasında olmalı (kare yüksekliğine oran)")
     if not 0.0 < args.conf <= 1.0:
         parser.error("--conf 0 ile 1 arasında olmalı")
+    args.class_ids = None
+    if args.classes is not None:
+        try:
+            args.class_ids = parse_classes(args.classes)
+        except ValueError as exc:
+            parser.error(f"--classes: {exc}")
     if args.max_distance <= 0:
         parser.error("--max-distance pozitif olmalı (piksel)")
     if args.max_disappeared < 0:
@@ -170,7 +180,7 @@ def main(argv=None):
     use_video_time = video_fps and video_fps > 0
     line_y = int(frame_height * args.line_position)
 
-    detector = VehicleDetector(model_path=args.model, conf=args.conf)
+    detector = VehicleDetector(model_path=args.model, conf=args.conf, classes=args.class_ids)
     tracker = CentroidTracker(max_disappeared=args.max_disappeared, max_distance=args.max_distance)
     speed_estimator = SpeedEstimator(meters_per_pixel=args.meters_per_pixel)
     counter = LineCounter(line_y=line_y)
@@ -250,6 +260,7 @@ def main(argv=None):
     if args.summary_json:
         summary = dict(counter.summary(include_direction=True), frames=frame_idx, source=args.source,
                        model=args.model, conf=args.conf, max_frames=args.max_frames,
+                       classes=[VEHICLE_CLASSES[c] for c in args.class_ids] if args.class_ids else None,
                        tracker={"max_distance": args.max_distance, "max_disappeared": args.max_disappeared},
                        **processing_stats(frame_idx, elapsed),
                        **traffic_flow(counter.total_count, frame_idx, video_fps if use_video_time else 0.0))

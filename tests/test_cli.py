@@ -82,3 +82,27 @@ def test_tracker_parameters_default_to_tracker_defaults_and_are_configurable():
     args = main.parse_args(["--max-distance", "150", "--max-disappeared", "25"])
     assert args.max_distance == pytest.approx(150.0)
     assert args.max_disappeared == 25
+
+
+def test_classes_default_is_all_vehicle_classes():
+    assert main.parse_args([]).class_ids is None
+
+
+def test_classes_are_parsed_to_coco_ids():
+    args = main.parse_args(["--classes", "Truck, bus,truck"])
+    assert args.class_ids == [5, 7]
+
+
+def test_unknown_class_is_rejected(capsys):
+    with pytest.raises(SystemExit):
+        main.parse_args(["--classes", "car,bicycle"])
+    assert "bicycle" in capsys.readouterr().err
+
+
+def test_detector_rejects_non_vehicle_class_ids_before_loading_yolo():
+    from detector import VehicleDetector
+
+    with pytest.raises(ValueError):
+        VehicleDetector(classes=[0])
+    with pytest.raises(ValueError):
+        VehicleDetector(classes=[])

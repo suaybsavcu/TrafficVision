@@ -6,7 +6,7 @@ Trafik kamerası görüntüsünden/videosundan **gerçek zamanlı araç sayımı
 Diyarbakır gibi bir şehirde belediye/akıllı şehir projelerine örnek teşkil edecek, düşük maliyetli bir trafik analiz prototipi geliştirmek (NASA Space Apps / akıllı şehir temalı sunumlar için de uygun).
 
 ## 🧠 Yaklaşım
-1. **Tespit:** YOLOv8 (nano/small, `--model` ile seçilir; güven eşiği `--conf`) ile araç tespiti (araba, kamyon, otobüs, motosiklet sınıfları)
+1. **Tespit:** YOLOv8 (nano/small, `--model` ile seçilir; güven eşiği `--conf`) ile araç tespiti (araba, kamyon, otobüs, motosiklet sınıfları; `--classes` ile bir kısmı seçilebilir)
 2. **Takip:** Merkez-nokta (centroid) tabanlı hafif takipçi ile araçların kare kare takibi (aynı aracı tekrar saymamak için)
 3. **Sayım:** Tanımlı bir sanal çizgiyi geçen araçların sınıf ve yön bazında (aşağı / yukarı, ör. gidiş / geliş şeridi) sayılması
 4. **Hız tahmini:** Piksel/zaman oranı ve `--meters-per-pixel` (ya da iki referans noktadan `--calibrate`) kalibrasyonu ile yaklaşık hız; `--speed-limit` ile sınırı aşan geçişlerin sayımı
@@ -58,6 +58,9 @@ python main.py --source videos/kavsak_1080p.mp4 --max-distance 150 --max-disappe
 # Hızlı deney: yalnızca ilk 300 kareyi işle (ör. --model / --conf ayarlarını kısa sürede karşılaştırmak için)
 python main.py --source videos/kavsak_ornek.mp4 --max-frames 300 --summary-json deneme.json
 
+# Yalnızca belirli araç sınıflarını say (ör. ağır vasıta: otobüs + kamyon; seçenekler: car, motorcycle, bus, truck)
+python main.py --source videos/kavsak_ornek.mp4 --classes bus,truck --summary-json agir_vasita.json
+
 # İşaretlenmiş videoyu kaydet (kutular, ID, hız, sayım çizgisi ve sayaçlar; --show gerekmez)
 python main.py --source videos/kavsak_ornek.mp4 --save-video ciktilar/kavsak_isaretli.mp4
 
@@ -83,11 +86,11 @@ Sayım kayıtları varsayılan olarak repo kökündeki `trafficvision.db` dosyas
 
 `manuel_sayim.json` biçimi: `{"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}`
 
-`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Sonuçların hangi ayarla üretildiği bilinsin diye `frames`, `source`, `model`, `conf`, `max_frames` (verilmediyse `null`) ve takip ayarları (`tracker`: `max_distance`, `max_disappeared`) alanları, işleme süresi için de `elapsed_seconds` ve ortalama `processing_fps` (işlenen kare / geçen süre) yazılır. Video dosyalarında kare zamanından hesaplanan `video_seconds` (işlenen kare / video FPS) ve saatlik trafik akışı `flow_per_hour` (toplam geçiş / video süresi × 3600, araç/saat) da yazılır; canlı kamerada FPS bilinmediği için ikisi de `null` olur; böylece farklı `--model` / `--conf` ayarları aynı manuel sayımla `evaluate_counts.py` üzerinden karşılaştırılabilir. Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır. Tahmin özetinde `processing_fps` varsa `evaluate_counts.py` işleme hızını `--fps-target` (varsayılan 15) ile karşılaştırıp `TUTTU` / `TUTMADI` yazar. `--output-json` tabloyu, FPS durumunu ve `targets` / `failed` alanlarını JSON'a yazar; `--strict` ölçülebilen bir hedef (sayım doğruluğu ya da FPS) tutmadığında betiği 1 koduyla bitirir. `--target` (0, 1] aralığı dışında ya da `--fps-target` pozitif değilse hata verir.
+`--summary-json` çıktısı buna ek olarak yön bazlı sayımı da içerir: `"by_direction": {"down": 25, "up": 17}` (`down` = görüntüde yukarıdan aşağı geçiş). Sonuçların hangi ayarla üretildiği bilinsin diye `frames`, `source`, `model`, `conf`, `max_frames` (verilmediyse `null`), `classes` (`--classes` ile seçilen sınıflar; verilmediyse `null` = hepsi) ve takip ayarları (`tracker`: `max_distance`, `max_disappeared`) alanları, işleme süresi için de `elapsed_seconds` ve ortalama `processing_fps` (işlenen kare / geçen süre) yazılır. Video dosyalarında kare zamanından hesaplanan `video_seconds` (işlenen kare / video FPS) ve saatlik trafik akışı `flow_per_hour` (toplam geçiş / video süresi × 3600, araç/saat) da yazılır; canlı kamerada FPS bilinmediği için ikisi de `null` olur; böylece farklı `--model` / `--conf` ayarları aynı manuel sayımla `evaluate_counts.py` üzerinden karşılaştırılabilir. Manuel sayıma da isteğe bağlı `"by_direction"` alanı eklenirse `evaluate_counts.py` yön bazlı tahmin / manuel / hata / doğruluk tablosunu da yazdırır; alan yoksa bu bölüm atlanır. Tahmin özetinde `processing_fps` varsa `evaluate_counts.py` işleme hızını `--fps-target` (varsayılan 15) ile karşılaştırıp `TUTTU` / `TUTMADI` yazar. `--output-json` tabloyu, FPS durumunu ve `targets` / `failed` alanlarını JSON'a yazar; `--strict` ölçülebilen bir hedef (sayım doğruluğu ya da FPS) tutmadığında betiği 1 koduyla bitirir. `--target` (0, 1] aralığı dışında ya da `--fps-target` pozitif değilse hata verir.
 
 `--speed-limit` verilirse özet JSON'a `"speeding"` alanı eklenir: `limit_kmh`, `violations` (sınırı aşan geçiş), `measured` / `unmeasured` (hızı ölçülebilen / ölçülemeyen geçiş), `violation_rate` (ihlal / ölçülen) ve `max_speed_kmh`. Hızı ölçülemeyen geçişler ihlal sayılmaz. Hız tahmini yaklaşık olduğu için (bkz. kalibrasyon) bu değerler ceza amaçlı değil, analiz amaçlıdır.
 
-Geçersiz argümanlar (`--line-position` 0-1 dışında, `--conf` 0-1 dışında, pozitif olmayan `--meters-per-pixel`, `--speed-limit` ya da `--max-frames`) video açılmadan hata mesajıyla reddedilir.
+Geçersiz argümanlar (`--line-position` 0-1 dışında, `--conf` 0-1 dışında, `--classes` içinde bilinmeyen sınıf, pozitif olmayan `--meters-per-pixel`, `--speed-limit` ya da `--max-frames`) video açılmadan hata mesajıyla reddedilir.
 
 > Hız tahmini, video dosyalarında kare zamanını (`kare_no / FPS`) kullanır; böylece işleme hızı gerçek zamandan yavaş olsa bile km/s değeri doğru ölçeklenir. Canlı kamerada duvar saati kullanılır. Çizgiyi geçtiğinde henüz en az iki zamanlı konumu olmayan araçların hızı `0` yerine boş (NULL) kaydedilir; dashboard ortalama/maks. hızı yalnızca ölçülen hızlardan hesaplar ve hızı ölçülemeyen geçiş sayısını ayrıca gösterir.
 

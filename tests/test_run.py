@@ -105,3 +105,8 @@ def test_traffic_flow_scales_to_vehicles_per_hour():
 def test_traffic_flow_is_unknown_without_video_fps_or_frames():
     assert main.traffic_flow(5, 100, 0.0) == {"video_seconds": None, "flow_per_hour": None}
     assert main.traffic_flow(0, 0, 30.0) == {"video_seconds": None, "flow_per_hour": None}
+
+
+def test_summary_records_selected_classes(run):
+    assert run([FRAME] * 3)["classes"] is None
+    assert run([FRAME] * 3, "--classes", "truck,car")["classes"] == ["car", "truck"]
