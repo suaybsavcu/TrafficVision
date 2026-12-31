@@ -6,6 +6,7 @@ bu betikle ölçülür.
 Kullanım:
     python main.py --source videos/kavsak_ornek.mp4 --summary-json pred.json
     python evaluate_counts.py --pred pred.json --gt manuel_sayim.json
+    python evaluate_counts.py --pred v1.json v2.json --gt v1_gt.json v2_gt.json   # birden fazla video
 
 Her iki JSON da şu biçimdedir (main.py'nin --summary-json çıktısı ile aynı):
     {"total": 42, "by_class": {"car": 35, "truck": 4, "bus": 3}}
@@ -16,11 +17,17 @@ yön bazlı sayım da değerlendirilir; yoksa bu bölüm atlanır.
 Tahmin JSON'unda "processing_fps" varsa (main.py --summary-json yazar) işleme hızı
 --fps-target ile (varsayılan 15 FPS) karşılaştırılır.
 
+Birden fazla video verilirse (--pred ve --gt aynı sırada, eşit sayıda) her video için
+toplam doğruluk ayrı yazdırılır, sayımlar toplanıp tek bir tablo olarak değerlendirilir ve
+hedefler bu birleşik sayıma göre kontrol edilir. Tek videoda iyi çıkan bir ayar başka
+kavşakta kötü olabilir; bu mod ayarı birkaç videoda birden ölçmeyi sağlar.
+
 --output-json ile sonuç tablosu ve hedef durumları JSON olarak kaydedilir; --strict
 verilirse ölçülebilen bir hedef tutmadığında betik 1 koduyla çıkar (CI / toplu deney için).
 """
 import argparse
 import json
+import os
 import sys
 from typing import Dict, List, Optional
 
@@ -75,6 +82,49 @@ def compare_counts(pred: Dict, gt: Dict) -> Dict:
     }
 
 
+def _sum_counts(dicts: List[Dict]) -> Dict[str, int]:
+    out: Dict[str, int] = {}
+    for d in dicts:
+        for key, value in d.items():
+            out[key] = out.get(key, 0) + int(value)
+    return out
+
+
+def merge_summaries(summaries: List[Dict]) -> Dict:
+    """Birden fazla videonun sayım özetini tek bir özette toplar.
+
+    "total" ve "by_class" toplanır. "by_direction" yalnızca bütün özetlerde varsa
+    toplanır (bir videoda yön sayımı yoksa birleşik yön doğruluğu yanıltıcı olur).
+    "processing_fps", bütün özetlerde "frames" ve "elapsed_seconds" varsa toplam kare /
+    toplam süre olarak hesaplanır; yoksa alan yazılmaz.
+    """
+    if not summaries:
+        raise ValueError("merge_summaries needs at least one summary")
+    by_class = _sum_counts([s.get("by_class", {}) for s in summaries])
+    merged: Dict = {
+        "total": sum(int(s.get("total", sum(s.get("by_class", {}).values()))) for s in summaries),
+        "by_class": by_class,
+    }
+    if all("by_direction" in s for s in summaries):
+        merged["by_direction"] = _sum_counts([s["by_direction"] for s in summaries])
+    if all(s.get("frames") is not None and s.get("elapsed_seconds") for s in summaries):
+        frames = sum(int(s["frames"]) for s in summaries)
+        elapsed = sum(float(s["elapsed_seconds"]) for s in summaries)
+        merged["processing_fps"] = round(frames / elapsed, 2) if frames > 0 and elapsed > 0 else None
+    return merged
+
+
+def per_video_accuracy(preds: List[Dict], gts: List[Dict]) -> List[Dict]:
+    """Her video çifti için toplam tahmin, manuel sayım ve doğruluk."""
+    if len(preds) != len(gts):
+        raise ValueError(f"got {len(preds)} prediction files for {len(gts)} manual counts")
+    rows = []
+    for pred, gt in zip(preds, gts):
+        t = compare_counts(pred, gt)["total"]
+        rows.append({"pred": t["pred"], "gt": t["gt"], "error": t["error"], "accuracy": t["accuracy"]})
+    return rows
+
+
 def fps_status(pred: Dict, target_fps: float) -> Optional[Dict]:
     """Tahmin özetindeki işleme hızını hedefle karşılaştırır.
 
@@ -102,14 +152,21 @@ def target_status(result: Dict, target: float, speed: Optional[Dict]) -> Dict:
     return {"targets": status, "failed": failed}
 
 
+def _load_json(path: str) -> Dict:
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def _fmt(acc: Optional[float]) -> str:
     return "  n/a" if acc is None else f"{acc * 100:5.1f}%"
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Compare TrafficVision counts with a manual count.")
-    parser.add_argument("--pred", required=True, help="main.py --summary-json çıktısı")
-    parser.add_argument("--gt", required=True, help="Manuel sayım JSON dosyası")
+    parser.add_argument("--pred", required=True, nargs="+",
+                        help="main.py --summary-json çıktısı (birden fazla video için birden fazla dosya)")
+    parser.add_argument("--gt", required=True, nargs="+",
+                        help="Manuel sayım JSON dosyası (--pred ile aynı sırada)")
     parser.add_argument("--target", type=float, default=0.90, help="Hedef toplam sayım doğruluğu (0-1)")
     parser.add_argument("--fps-target", type=float, default=15.0,
                         help="Hedef işleme hızı (FPS); tahmin özetinde processing_fps varsa kontrol edilir")
@@ -121,11 +178,23 @@ def main() -> None:
         parser.error("--target 0'dan büyük ve en fazla 1 olmalı")
     if args.fps_target <= 0:
         parser.error("--fps-target pozitif olmalı")
+    if len(args.pred) != len(args.gt):
+        parser.error(f"--pred ({len(args.pred)} dosya) ve --gt ({len(args.gt)} dosya) aynı sayıda olmalı")
 
-    with open(args.pred, encoding="utf-8") as f:
-        pred = json.load(f)
-    with open(args.gt, encoding="utf-8") as f:
-        gt = json.load(f)
+    preds = [_load_json(path) for path in args.pred]
+    gts = [_load_json(path) for path in args.gt]
+    videos = None
+    if len(preds) > 1:
+        videos = [dict(row, pred_file=pf, gt_file=gf)
+                  for row, pf, gf in zip(per_video_accuracy(preds, gts), args.pred, args.gt)]
+        print(f"{'video':<28}{'tahmin':>8}{'manuel':>8}{'hata':>7}{'doğruluk':>10}")
+        for v in videos:
+            name = os.path.basename(v["pred_file"])[:27]
+            print(f"{name:<28}{v['pred']:>8}{v['gt']:>8}{v['error']:>+7}{_fmt(v['accuracy']):>10}")
+        print(f"\n{len(preds)} videonun birleşik sayımı:")
+    # Tek videoda özetler olduğu gibi kullanılır (processing_fps main.py'nin yazdığı değer kalır).
+    pred = preds[0] if len(preds) == 1 else merge_summaries(preds)
+    gt = gts[0] if len(gts) == 1 else merge_summaries(gts)
 
     result = compare_counts(pred, gt)
     print(f"{'sınıf':<12}{'tahmin':>8}{'manuel':>8}{'hata':>7}{'doğruluk':>10}")
@@ -148,7 +217,7 @@ def main() -> None:
 
     outcome = target_status(result, args.target, speed)
     if args.output_json:
-        report = dict(result, fps=speed, target=args.target, **outcome)
+        report = dict(result, fps=speed, target=args.target, videos=videos, **outcome)
         with open(args.output_json, "w", encoding="utf-8") as f:
             json.dump(report, f, indent=2, ensure_ascii=False)
         print(f"Sonuç kaydedildi: {args.output_json}")

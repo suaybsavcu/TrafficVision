@@ -9,7 +9,9 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from evaluate_counts import compare_counts, count_accuracy, fps_status, target_status  # noqa: E402
+from evaluate_counts import (  # noqa: E402
+    compare_counts, count_accuracy, fps_status, merge_summaries, per_video_accuracy, target_status,
+)
 
 
 def test_count_accuracy_basic_cases():
@@ -140,3 +142,66 @@ def test_cli_strict_passes_when_targets_met(tmp_path):
 def test_cli_rejects_invalid_targets(tmp_path):
     assert _run_cli(tmp_path, {"total": 1}, {"total": 1}, "--target", "90").returncode == 2
     assert _run_cli(tmp_path, {"total": 1}, {"total": 1}, "--fps-target", "0").returncode == 2
+
+
+def test_merge_summaries_sums_counts_and_weights_fps_by_frames():
+    a = {"total": 10, "by_class": {"car": 8, "bus": 2}, "by_direction": {"down": 6, "up": 4},
+         "frames": 300, "elapsed_seconds": 10.0}
+    b = {"total": 5, "by_class": {"car": 4, "truck": 1}, "by_direction": {"down": 5},
+         "frames": 100, "elapsed_seconds": 10.0}
+    m = merge_summaries([a, b])
+    assert m["total"] == 15
+    assert m["by_class"] == {"car": 12, "bus": 2, "truck": 1}
+    assert m["by_direction"] == {"down": 11, "up": 4}
+    assert m["processing_fps"] == pytest.approx(20.0)  # 400 frames / 20 s, not mean(30, 10)
+
+
+def test_merge_summaries_drops_direction_and_fps_when_one_video_lacks_them():
+    m = merge_summaries([{"total": 3, "by_direction": {"up": 3}, "frames": 10, "elapsed_seconds": 1},
+                         {"by_class": {"car": 2}}])
+    assert m["total"] == 5
+    assert "by_direction" not in m and "processing_fps" not in m
+    with pytest.raises(ValueError):
+        merge_summaries([])
+
+
+def test_per_video_accuracy_and_length_check():
+    rows = per_video_accuracy([{"total": 9}, {"total": 4}], [{"total": 10}, {"total": 5}])
+    assert [r["accuracy"] for r in rows] == pytest.approx([0.9, 0.8])
+    with pytest.raises(ValueError):
+        per_video_accuracy([{"total": 1}], [])
+
+
+def test_cli_evaluates_several_videos(tmp_path):
+    files = {
+        "v1.json": {"total": 9, "by_class": {"car": 9}},
+        "v2.json": {"total": 12, "by_class": {"car": 10, "bus": 2}},
+        "v1_gt.json": {"total": 10, "by_class": {"car": 10}},
+        "v2_gt.json": {"total": 10, "by_class": {"car": 9, "bus": 1}},
+    }
+    for name, data in files.items():
+        (tmp_path / name).write_text(json.dumps(data), encoding="utf-8")
+    out_json = tmp_path / "eval.json"
+    out = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "evaluate_counts.py"),
+         "--pred", str(tmp_path / "v1.json"), str(tmp_path / "v2.json"),
+         "--gt", str(tmp_path / "v1_gt.json"), str(tmp_path / "v2_gt.json"),
+         "--output-json", str(out_json)],
+        capture_output=True, text=True,
+    )
+    assert out.returncode == 0, out.stderr
+    assert "2 videonun birleşik sayımı" in out.stdout
+    report = json.loads(out_json.read_text(encoding="utf-8"))
+    assert report["total"] == {"pred": 21, "gt": 20, "error": 1, "accuracy": pytest.approx(0.95)}
+    assert [v["accuracy"] for v in report["videos"]] == pytest.approx([0.9, 0.8])
+
+
+def test_cli_rejects_mismatched_pred_and_gt_counts(tmp_path):
+    p = tmp_path / "p.json"
+    p.write_text(json.dumps({"total": 1}), encoding="utf-8")
+    out = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "evaluate_counts.py"), "--pred", str(p), str(p), "--gt", str(p)],
+        capture_output=True, text=True,
+    )
+    assert out.returncode == 2
+    assert "aynı sayıda" in out.stderr
