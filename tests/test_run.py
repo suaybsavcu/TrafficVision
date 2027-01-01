@@ -110,3 +110,29 @@ def test_traffic_flow_is_unknown_without_video_fps_or_frames():
 def test_summary_records_selected_classes(run):
     assert run([FRAME] * 3)["classes"] is None
     assert run([FRAME] * 3, "--classes", "truck,car")["classes"] == ["car", "truck"]
+
+
+def test_count_intervals_bins_crossings_and_finds_the_peak():
+    result = main.count_intervals([5.0, 61.0, 70.0, 119.0, 130.0], 60, 150.0)
+    assert [i["total"] for i in result["intervals"]] == [1, 3, 1]
+    assert result["intervals"][2] == {"start_s": 120, "end_s": 150.0, "total": 1, "flow_per_hour": 120.0}
+    assert result["peak"]["start_s"] == 60 and result["peak"]["flow_per_hour"] == 180.0
+
+
+def test_count_intervals_keeps_empty_intervals_and_no_peak_without_crossings():
+    result = main.count_intervals([], 10, 25.0)
+    assert [i["total"] for i in result["intervals"]] == [0, 0, 0]
+    assert result["peak"] is None
+
+
+def test_count_intervals_rejects_non_positive_interval():
+    with pytest.raises(ValueError):
+        main.count_intervals([1.0], 0, 10.0)
+
+
+def test_summary_includes_time_series_only_when_requested(run):
+    assert "time_series" not in run([FRAME] * 3)
+    # 100 FPS fake video: the car crosses the line (y=60) on frame 1 -> 0.01 s.
+    series = run([FRAME] * 3, "--interval-seconds", "0.02")["time_series"]
+    assert [i["total"] for i in series["intervals"]] == [1, 0]
+    assert series["peak"]["start_s"] == 0

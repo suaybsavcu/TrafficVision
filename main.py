@@ -8,6 +8,7 @@ Kullanım:
     python main.py --source videos/kavsak_ornek.mp4 --max-frames 300 --summary-json deneme.json
     python main.py --source videos/kavsak_ornek.mp4 --save-video ciktilar/kavsak_isaretli.mp4
     python main.py --source videos/kavsak_ornek.mp4 --classes bus,truck
+    python main.py --source videos/kavsak_ornek.mp4 --interval-seconds 60 --summary-json pred.json
 """
 import argparse
 import json
@@ -51,6 +52,36 @@ def traffic_flow(total: int, frames: int, video_fps: float) -> dict:
         return {"video_seconds": None, "flow_per_hour": None}
     seconds = frames / video_fps
     return {"video_seconds": round(seconds, 2), "flow_per_hour": round(total / seconds * 3600, 1)}
+
+
+def count_intervals(crossing_times: list[float], interval_seconds: float, duration_seconds: float) -> dict:
+    """Geçişleri sabit uzunlukta zaman aralıklarına böler ve en yoğun aralığı bulur.
+
+    ``crossing_times`` her geçişin analiz başından itibaren saniyesidir (video dosyasında
+    kare zamanı). Aralıklar ``duration_seconds``'u kapsayacak kadar üretilir; geçiş
+    olmayan aralıklar 0 olarak yer alır, böylece trafik zaman içinde çizilebilir.
+    Her aralık için ``flow_per_hour`` (aralıktaki geçiş / aralık süresi × 3600) da yazılır;
+    video sonunda kısa kalan son aralığın akışı o aralığın gerçek süresiyle hesaplanır.
+    ``peak`` en çok geçişin olduğu ilk aralıktır (hiç geçiş yoksa None).
+    """
+    if interval_seconds <= 0:
+        raise ValueError("interval_seconds pozitif olmalı")
+    duration = max(float(duration_seconds), max(crossing_times, default=0.0))
+    n_bins = max(1, int(-(-duration // interval_seconds)))  # tavan bölme
+    counts = [0] * n_bins
+    for t in crossing_times:
+        counts[min(int(max(t, 0.0) // interval_seconds), n_bins - 1)] += 1
+    intervals = []
+    for i, count in enumerate(counts):
+        start = i * interval_seconds
+        end = min((i + 1) * interval_seconds, duration) if duration > 0 else interval_seconds
+        length = end - start
+        flow = round(count / length * 3600, 1) if length > 0 else None
+        intervals.append({"start_s": round(start, 2), "end_s": round(end, 2), "total": count,
+                          "flow_per_hour": flow})
+    peak = max(intervals, key=lambda item: item["total"])
+    return {"interval_seconds": interval_seconds, "intervals": intervals,
+            "peak": dict(peak) if peak["total"] > 0 else None}
 
 
 def write_summary(path: str, summary: dict) -> None:
@@ -123,6 +154,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-frames", type=int, default=None, metavar="N",
                         help="İlk N kareden sonra dur (hızlı deney / --model ve --conf karşılaştırması); "
                              "varsayılan: videonun tamamı")
+    parser.add_argument("--interval-seconds", type=float, default=None, metavar="SANIYE",
+                        help="Geçişleri bu uzunlukta zaman aralıklarına böl ve en yoğun aralığı bul "
+                             "(ör. 900 = 15 dakikalık zirve); özete 'time_series' olarak yazılır")
     parser.add_argument("--show", action="store_true", help="Görüntüyü ekranda göster")
     parser.add_argument("--save-video", type=str, default=None, metavar="CIKTI.mp4",
                         help="Kutular, sayım çizgisi ve sayaçlar çizilmiş videoyu kaydet (demo / hata analizi için)")
@@ -153,6 +187,8 @@ def parse_args(argv=None) -> argparse.Namespace:
         parser.error("--max-disappeared negatif olamaz")
     if args.max_frames is not None and args.max_frames <= 0:
         parser.error("--max-frames pozitif olmalı")
+    if args.interval_seconds is not None and args.interval_seconds <= 0:
+        parser.error("--interval-seconds pozitif olmalı")
     if args.meters_per_pixel <= 0:
         parser.error("--meters-per-pixel pozitif olmalı")
     if args.speed_limit is not None and args.speed_limit <= 0:
@@ -197,6 +233,7 @@ def main(argv=None):
 
     frame_idx = 0
     start_time = time.time()
+    crossing_times: list[float] = []  # analiz başından itibaren her geçişin saniyesi (--interval-seconds)
 
     try:
         while args.max_frames is None or frame_idx < args.max_frames:
@@ -220,6 +257,7 @@ def main(argv=None):
                     # Hız geçmişi yetersizse NULL kaydet; 0.0 ortalama hızı aşağı çeker.
                     speed = speed_estimator.speed_or_none(obj_id)
                     record_crossing(conn, time.time(), vehicle_class, speed, direction=direction)
+                    crossing_times.append(frame_time if frame_time is not None else time.time() - start_time)
                     if speeding is not None and speeding.add(speed):
                         print(f"Hız ihlali: ID{obj_id} {vehicle_class} {speed} km/h > {args.speed_limit} km/h")
                 conn.commit()
@@ -266,6 +304,10 @@ def main(argv=None):
                        **traffic_flow(counter.total_count, frame_idx, video_fps if use_video_time else 0.0))
         if speeding is not None:
             summary["speeding"] = speeding.summary()
+        if args.interval_seconds is not None:
+            # Video dosyasında süre kare zamanından, canlı kamerada duvar saatinden gelir.
+            duration = summary["video_seconds"] if summary["video_seconds"] is not None else elapsed
+            summary["time_series"] = count_intervals(crossing_times, args.interval_seconds, duration)
         write_summary(args.summary_json, summary)
         print(f"Özet kaydedildi: {args.summary_json}")
 

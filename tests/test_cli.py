@@ -37,6 +37,8 @@ def test_model_and_conf_are_configurable():
     ["--max-disappeared", "-1"],
     ["--max-frames", "0"],
     ["--max-frames", "-5"],
+    ["--interval-seconds", "0"],
+    ["--interval-seconds", "-60"],
 ])
 def test_invalid_arguments_exit_with_error(argv, capsys):
     with pytest.raises(SystemExit) as exc:
